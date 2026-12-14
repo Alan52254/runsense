@@ -144,6 +144,42 @@ test("the hero's climate figure is the active slot's own, so its sign matches it
   assert.ok(noSlots.climate.heroPace.single! < noSlots.workout.targetPaceSecPerKm!);
 });
 
+test("a slot's pace uses its humid-heat (WBGT) slowdown when the server sends one", () => {
+  // 35°C at noon reads ~0% on temperature alone, but its WBGT is a black flag:
+  // the humidity-aware loss is the one a runner actually feels.
+  const humid = {
+    ...offlineWeather,
+    timeOfDayEstimates: [
+      { label: "morning" as const, hour: 6, temperatureC: 27.2, speedLossPct: 0.4, wbgtSpeedLossPct: 1.2 },
+      { label: "midday" as const, hour: 12, temperatureC: 34.7, speedLossPct: 0.2, wbgtSpeedLossPct: 5.6 },
+      { label: "evening" as const, hour: 18, temperatureC: 32.2, speedLossPct: 0, wbgtSpeedLossPct: null },
+    ],
+  };
+  const vm = deriveTodayViewModel(input({ offlineWeather: humid, apiConfigured: false }), atSix);
+  const pace = (label: string) => vm.climate.slots.find((s) => s.label === label)!.pace.single!;
+  // 360 s/km offline target: 360 / (1 - 0.056) = 381.4; 360 / (1 - 0.012) = 364.4.
+  assert.equal(Math.round(pace("midday")), 381);
+  assert.equal(Math.round(pace("morning")), 364);
+  assert.ok(pace("midday") > pace("morning"));
+  // no WBGT figure: falls back to the temperature-only number
+  assert.equal(pace("evening"), 360);
+  assert.equal(vm.climate.heroPct, 1.2);
+});
+
+test("the live weather wire carries each slot's WBGT slowdown through", () => {
+  const live = {
+    state: "LIVE" as const, city: "Taipei", temperature_c: 31, humidity_pct: 78, observed_at_utc: null,
+    speed_loss_pct: 0, speed_loss_pct_unadjusted: 0, speed_loss_pct_relative_to_normal: 0,
+    climate_normal_temperature_c: 29, climate_normal_reference_c: 31,
+    time_of_day_estimates: [
+      { label: "midday" as const, hour: 12, temperature_c: 34.7, speed_loss_pct: 0.2, wbgt_c: 33.3,
+        wbgt_risk_tier: "EXTREME_BLACK_FLAG" as const, wbgt_speed_loss_pct: 5.6 },
+    ],
+  } as unknown as NonNullable<TodayInput["liveWeather"]>;
+  const vm = deriveTodayViewModel(input({ liveWeather: live }), atSix);
+  assert.equal(vm.weather.timeOfDayEstimates[0]!.wbgtSpeedLossPct, 5.6);
+});
+
 test("without a point pace the main-effort range is adjusted instead", () => {
   const noPoint = { ...guidance, recommendation: { ...guidance.recommendation, target_pace_sec_per_km: null } };
   const vm = deriveTodayViewModel(input({ guidance: noPoint }), atSix);

@@ -163,6 +163,7 @@ function resolveWeather(input: TodayInput): WeatherSnapshot {
       speedLossPct: e.speed_loss_pct,
       wbgtC: e.wbgt_c ?? null,
       wbgtTier: e.wbgt_risk_tier ?? null,
+      wbgtSpeedLossPct: e.wbgt_speed_loss_pct ?? null,
     })),
   };
 }
@@ -311,7 +312,12 @@ export function deriveTodayViewModel(input: TodayInput, now: Date): TodayViewMod
 
   const speedLossPct = weather.speedLossPctRelativeToNormal ?? 0;
   const nowPace = paceAt(workout, speedLossPct);
-  const slots = weather.timeOfDayEstimates.map((slot) => ({ ...slot, pace: paceAt(workout, slot.speedLossPct) }));
+  // A slot's own humid-heat slowdown wins over its temperature-only one, so the
+  // pace, the hero figure and the pill all describe the same number.
+  const slots = weather.timeOfDayEstimates.map((slot) => {
+    const pct = typeof slot.wbgtSpeedLossPct === "number" && Number.isFinite(slot.wbgtSpeedLossPct) ? slot.wbgtSpeedLossPct : slot.speedLossPct;
+    return { ...slot, speedLossPct: pct, pace: paceAt(workout, pct) };
+  });
   const activeSlot = resolveTimeOfDaySlot(slots, now.getHours() + now.getMinutes() / 60);
   const reasonCode = input.plan?.reason_code;
   const rationales = candidates.map((c) => rationaleText(c, locale));

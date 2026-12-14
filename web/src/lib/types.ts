@@ -158,6 +158,10 @@ export interface TimeOfDayTemperatureEstimate {
   /** Ticket 04 WBGT for this slot; absent from older servers. */
   wbgtC?: number | null;
   wbgtTier?: WbgtRiskTier | null;
+  /** Humid-heat slowdown (Ely 2007 on this slot's WBGT), relative to the same
+   *  evening reference as speedLossPct. Preferred over the temperature-only
+   *  figure when present: a humid noon can read ~0% on temperature alone. */
+  wbgtSpeedLossPct?: number | null;
 }
 
 export type WbgtRiskTier = "LOW" | "MODERATE" | "HIGH" | "VERY_HIGH" | "EXTREME_BLACK_FLAG";
