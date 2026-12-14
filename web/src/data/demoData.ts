@@ -439,10 +439,15 @@ export function buildDemoWorkspace(): DemoWorkspace {
     // Midday crosses the 30°C black flag even though its temperature-only
     // slowdown reads ~0%: the humidity is what makes this day dangerous.
     wbgt: { c: 29.0, uncertaintyC: 0.7, isEstimated: true, tier: "VERY_HIGH" },
+    // wbgtSpeedLossPct: backend/app/weather_pace.py
+    // wbgt_speed_loss_pct_relative_to_normal(slot WBGT, 28.55, sex=None), where
+    // 28.55°C is estimate_wbgt(31.3°C, 75%, 30% cloud, 18:30) -- the same
+    // evening reference routes/weather.py uses. The slot pace uses this
+    // humidity-aware figure, so the black-flag noon reads slowest.
     timeOfDayEstimates: [
-      { label: "morning", hour: 6, temperatureC: 27.2, speedLossPct: 0.39, wbgtC: 25.9, wbgtTier: "HIGH" },
-      { label: "midday", hour: 12, temperatureC: 34.7, speedLossPct: 0.2, wbgtC: 33.3, wbgtTier: "EXTREME_BLACK_FLAG" },
-      { label: "evening", hour: 18, temperatureC: 32.2, speedLossPct: 0.0, wbgtC: 29.1, wbgtTier: "VERY_HIGH" },
+      { label: "morning", hour: 6, temperatureC: 27.2, speedLossPct: 0.39, wbgtC: 25.9, wbgtTier: "HIGH", wbgtSpeedLossPct: -0.84 },
+      { label: "midday", hour: 12, temperatureC: 34.7, speedLossPct: 0.2, wbgtC: 33.3, wbgtTier: "EXTREME_BLACK_FLAG", wbgtSpeedLossPct: 1.78 },
+      { label: "evening", hour: 18, temperatureC: 32.2, speedLossPct: 0.0, wbgtC: 29.1, wbgtTier: "VERY_HIGH", wbgtSpeedLossPct: 0.2 },
     ],
   };
 
