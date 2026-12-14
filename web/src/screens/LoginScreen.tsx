@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BrandBackdrop, BrandMark } from "../components/BrandMark.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Button, Field, Notice } from "../components/ui.tsx";
-import { DEMO_CREDENTIALS, useAuth } from "../state/AuthContext.tsx";
-import { apiConfigured } from "../data/apiClient.ts";
+import { DEMO_CREDENTIALS, tabSessionEnabled, useAuth } from "../state/AuthContext.tsx";
+import { API_BASE_URL, apiConfigured, probeBackend } from "../data/apiClient.ts";
 import { useLocale } from "../state/LocaleContext.tsx";
 
 export function LoginScreen() {
@@ -16,6 +16,18 @@ export function LoginScreen() {
   const [email, setEmail] = useState(DEMO_CREDENTIALS[0].email);
   const [password, setPassword] = useState(DEMO_CREDENTIALS[0].password);
   const [ageDeclared, setAgeDeclared] = useState(true);
+  // Say what is true: a configured URL is not a running backend.
+  const [backend, setBackend] = useState<"checking" | "up" | "down">(apiConfigured ? "checking" : "down");
+  useEffect(() => {
+    if (!apiConfigured) return;
+    let live = true;
+    void probeBackend().then((ok) => {
+      if (live) setBackend(ok ? "up" : "down");
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -67,10 +79,14 @@ export function LoginScreen() {
             {/* the brand panel is hidden on a phone: the mark stands in for it */}
             <span className="auth-mark"><BrandMark variant="runner" size="lg" /></span>
             <h1 className="auth-title">{t("loginTitle")}</h1>
-            <p className="auth-desc">
-              {apiConfigured
-                ? t("loginConnected")
-                : t("loginDemo")}
+            <p className="auth-desc" role="status" data-backend={apiConfigured ? backend : "offline-demo"}>
+              {!apiConfigured
+                ? t("loginDemo")
+                : backend === "checking"
+                  ? t("loginChecking")
+                  : backend === "up"
+                    ? t("loginConnected")
+                    : t("loginUnreachable", { url: API_BASE_URL })}
             </p>
           </div>
 
@@ -204,7 +220,7 @@ export function LoginScreen() {
             </div>
           </div>
 
-          <p className="field-hint">{t("refreshLogin")}</p>
+          {!tabSessionEnabled && <p className="field-hint">{t("refreshLogin")}</p>}
         </form>
       </section>
     </div>

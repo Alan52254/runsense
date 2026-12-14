@@ -319,11 +319,20 @@ export async function updateProfile(
   });
 }
 
+/** backend/app/heat_stress.py WbgtRiskTier: IOC 2023 / World Athletics bands
+ *  (<21, 21-24.9, 25-27.9, 28-29.9, >=30 °C, the last a black flag). */
+export type WbgtRiskTier = "LOW" | "MODERATE" | "HIGH" | "VERY_HIGH" | "EXTREME_BLACK_FLAG";
+
 export interface TimeOfDayTemperatureEstimateWireResponse {
   label: "morning" | "midday" | "evening";
   hour: number;
   temperature_c: number;
   speed_loss_pct: number;
+  /** Ticket 04, additive: from the hourly forecast when it has humidity. */
+  humidity_pct?: number | null;
+  wbgt_c?: number | null;
+  wbgt_risk_tier?: WbgtRiskTier | null;
+  wbgt_speed_loss_pct?: number | null;
 }
 
 export interface WeatherWireResponse {
@@ -370,6 +379,17 @@ export interface WeatherWireResponse {
    *  were requested, or under the same no-climate-normal/no-sun-time
    *  conditions that empty time_of_day_estimates. */
   segment_estimates: SegmentTemperatureEstimateWireResponse[];
+  /** Ticket 04, additive. Outdoor WBGT (Liljegren 2008): the humid-heat
+   *  figure the safety rule reads; temperature_c alone ignores humidity. */
+  wbgt_c?: number | null;
+  /** ± °C: 0.3 measured inputs, 0.7 forecast, 1.2 no-radiation fallback. */
+  wbgt_uncertainty_c?: number | null;
+  wbgt_is_estimated?: boolean;
+  wbgt_risk_tier?: WbgtRiskTier | null;
+  /** Ely et al. 2007 graded slowdown at this WBGT. */
+  wbgt_speed_loss_pct?: number | null;
+  wbgt_speed_loss_pct_relative_to_normal?: number | null;
+  pace_model?: string;
 }
 
 export interface SegmentTemperatureEstimateWireResponse {
@@ -846,7 +866,22 @@ export interface TrainingPlanWireResponse {
     /** True when the conditions sit outside the published curve's measured
      *  band, so the figure must be shown as an estimate beyond measurement. */
     pacing_is_extrapolated: boolean;
+    /** Ticket 04, additive. */
+    wbgt_c?: number | null;
+    wbgt_risk_tier?: WbgtRiskTier | null;
+    wbgt_speed_loss_pct?: number | null;
+    pace_model?: string;
   };
+  /** Proposed to Antigravity (HANDOFF, 2026-12-14), not served yet: the
+   *  model's first choice before the safety rules, so the screen can say
+   *  plainly when a rule overrode it. When absent, the screen works out
+   *  what the rules removed from the candidates that came back. */
+  pre_veto_top_pick?: {
+    candidate_id: string | null;
+    workout_type: string | null;
+    overridden_by_rule: boolean;
+    override_reason: string | null;
+  } | null;
 }
 
 export async function getTrainingPlanToday(
@@ -1622,7 +1657,7 @@ export async function getChatMessages(accessToken: string, roomId: string) {
 }
 
 export async function sendChatMessage(accessToken: string, roomId: string, body: string) {
-  return authenticatedRequest<{ id: string; ai_pending: boolean }>(`/chat/rooms/${roomId}/messages`, accessToken,
+  return authenticatedRequest<{ id: string | null; ai_pending: boolean; private_answer?:string; citations?:{title:string;source_url:string}[] }>(`/chat/rooms/${roomId}/messages`, accessToken,
     { method: "POST", body: JSON.stringify({ body }) }, () => "訊息送出失敗");
 }
 
@@ -1767,4 +1802,24 @@ export async function getDependencies() {
 export async function revokePlanBatch(accessToken: string, batchId: string) {
   return chatAction<{ removed: number; kept: number }>(accessToken, `/chat/batches/${batchId}/revoke`,
     "撤銷需要教練權限：請先切換到教練模式（輸入驗證碼）");
+}
+
+/* ---------------- Coach provider health ----------------
+ * GET /healthz/providers (unauthenticated). `privacy_mode` is "local" when no
+ * prompt leaves the server's machine (RUNSENSE_PRIVACY_MODE=local); absent on
+ * a server older than that switch, which then behaves as "cloud". */
+
+export interface ProviderHealthWire {
+  configured: boolean;
+  reachable: boolean;
+  provider: string | null;
+  model: string | null;
+  detail: string | null;
+  privacy_mode?: "local" | "cloud";
+}
+
+export async function getProviderHealth(): Promise<ProviderHealthWire> {
+  const res = await fetch(`${API_BASE_URL}/healthz/providers`);
+  if (!res.ok) throw new ApiError(res.status, "PROVIDER_HEALTH_FAILED", "無法取得教練模型狀態");
+  return (await res.json()) as ProviderHealthWire;
 }

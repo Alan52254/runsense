@@ -1,3 +1,4 @@
+import { tracks } from "../lib/runTrack.ts";
 /* oxlint-disable react/only-export-components -- provider hooks and demo constants share context */
 /* Authentication + the actor/target distinction the SRS insists on.
  *
@@ -15,6 +16,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -118,10 +120,38 @@ function decodeJwtUserId(token: string): string | null {
   }
 }
 
+/** VITE_DEMO_SESSION=tab: keep the sign-in for this browser tab only
+ *  (sessionStorage, gone when the tab closes), so a stray F5 during a live
+ *  demo does not drop to the login screen. Off by default: REQ-AUTH-006's
+ *  memory-only token stays the product's behaviour. */
+export const tabSessionEnabled = import.meta.env.VITE_DEMO_SESSION === "tab";
+const TAB_SESSION_KEY = "runsense.demo-session";
+
+function restoreTabSession(): { auth: AuthState; workspace: Workspace } | null {
+  if (!tabSessionEnabled) return null;
+  try {
+    const raw = sessionStorage.getItem(TAB_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as { auth: AuthState; workspace: Workspace }) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { t } = useLocale();
-  const [auth, setAuth] = useState<AuthState | null>(null);
-  const [workspace, setWorkspace] = useState<Workspace>("athlete");
+  const [restored] = useState(restoreTabSession);
+  const [auth, setAuth] = useState<AuthState | null>(restored?.auth ?? null);
+  const [workspace, setWorkspace] = useState<Workspace>(restored?.workspace ?? "athlete");
+
+  useEffect(() => {
+    if (!tabSessionEnabled) return;
+    try {
+      if (auth) sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify({ auth, workspace }));
+      else sessionStorage.removeItem(TAB_SESSION_KEY);
+    } catch {
+      /* storage full or blocked: the session simply ends on reload */
+    }
+  }, [auth, workspace]);
   const [loginPending, setLoginPending] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -203,6 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [t]);
 
   const logout = useCallback(() => {
+    tracks.clear();
     // REQ-LOCAL-SEC-003: logging out clears this account's cached state. The
     // token was in memory only, so dropping the state is the whole cleanup.
     setAuth(null);

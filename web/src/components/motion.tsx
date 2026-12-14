@@ -416,6 +416,7 @@ export interface RailStage {
 }
 
 export interface RailProps {
+  selectedId?: string | null;
   stages: RailStage[];
   /** accessible name of the rail, e.g. 課表結構. */
   label: string;
@@ -424,16 +425,13 @@ export interface RailProps {
   className?: string;
 }
 
-/** Horizontal stage rail (warm-up, main set, cool-down). Overlapped at rest,
- *  slides apart into a timeline on hover or focus; the focused stage lifts
- *  (y -6, scale 1.02) and shows its detail while the others dim (.72 / .96).
- *  Stacks vertically on phones. */
-export function Rail({ stages, label, onSelect, className }: RailProps) {
+/** Keep stage positions stable while previewing or selecting a block. */
+export function Rail({ selectedId, stages, label, onSelect, className }: RailProps) {
   const { pick } = useMotion();
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [inside, setInside] = useState(false);
+  const [pinned, setPinned] = useState<string | null>(null);
   const detailIdBase = useId();
-  const expanded = inside || activeId !== null;
+  const selected = onSelect ? selectedId : pinned;
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLOListElement>) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -447,44 +445,36 @@ export function Rail({ stages, label, onSelect, className }: RailProps) {
 
   return (
     <ol
-      className={cx("rail", expanded && "is-expanded", className)}
+      className={cx("rail", className)}
       aria-label={label}
-      onPointerEnter={() => setInside(true)}
-      onPointerLeave={() => {
-        setInside(false);
-        setActiveId((current) => (document.activeElement?.closest(".rail") ? current : null));
-      }}
+      onPointerLeave={() => setActiveId(null)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActiveId(null);
       }}
       onKeyDown={onKeyDown}
     >
       {stages.map((stage, index) => {
-        const state = activeId === null ? "rest" : activeId === stage.id ? "focus" : "dim";
+        const focused = (activeId ?? selected) === stage.id;
         const detailId = `${detailIdBase}-${index}`;
         return (
           <motion.li
             key={stage.id}
             className="rail-item"
-            style={{ zIndex: state === "focus" ? stages.length + 1 : stages.length - index }}
-            animate={
-              state === "focus"
-                ? { opacity: 1, y: -6, scale: 1.02 }
-                : state === "dim"
-                  // 0.72, not 0.6: a dimmed stage's text stays at 6.4:1
-                  // (0.6 left it at 4.9:1, too close to the 4.5 floor)
-                  ? { opacity: 0.72, y: 0, scale: 0.96 }
-                  : { opacity: 1, y: 0, scale: 1 }
-            }
+            animate={{ y: focused ? -2 : 0 }}
             transition={pick(SPRING_RAIL)}
           >
             <button
               type="button"
-              className={cx("rail-stage", state === "focus" && "is-focused")}
+              className={cx("rail-stage", focused && "is-focused")}
               aria-describedby={stage.detail ? detailId : undefined}
-              onPointerEnter={() => setActiveId(stage.id)}
+              aria-pressed={selected === stage.id}
+              onPointerEnter={(event) => { if (event.pointerType === "mouse") setActiveId(stage.id); }}
               onFocus={() => setActiveId(stage.id)}
-              onClick={() => onSelect?.(stage.id)}
+              onClick={() => {
+                setActiveId(null);
+                if (onSelect) onSelect(stage.id);
+                else setPinned(selected === stage.id ? null : stage.id);
+              }}
             >
               <span className="rail-stage-head">
                 {stage.icon && <Icon name={stage.icon} size={16} />}

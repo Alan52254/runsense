@@ -1,3 +1,4 @@
+import { tracks } from "../../lib/runTrack.ts";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, Field, Modal, Notice, StatTile, SwitchRow } from "../../components/ui.tsx";
@@ -263,8 +264,8 @@ export function LiveRunScreen() {
       (pos) => {
         const { longitude, latitude, altitude, speed } = pos.coords;
         setLiveGpsPoints((prev) => [
-          ...prev.slice(-299),
-          [longitude, latitude, altitude ?? null, speed ?? null, run.currentHrBpm ?? null],
+          ...prev,
+          [longitude, latitude, altitude ?? null, speed ?? null, null],
         ]);
       },
       () => {
@@ -273,7 +274,7 @@ export function LiveRunScreen() {
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [mapExpanded, run.phase, run.currentHrBpm]);
+  }, [mapExpanded, run.phase]);
 
   const paceSecPerKm =
     run.mode === "auto"
@@ -326,7 +327,7 @@ export function LiveRunScreen() {
       const startedAtMs = Date.now() - finished.durationMinutes * 60_000;
       const lastHr =
         finished.hrLog.length > 0 ? finished.hrLog[finished.hrLog.length - 1].bpm : null;
-      await logActivity({
+      const saved = await logActivity({
         durationMinutes: Math.max(1, Math.round(finished.durationMinutes)),
         rpe: overallRpe,
         performedAtUtc: new Date(startedAtMs).toISOString(),
@@ -346,6 +347,8 @@ export function LiveRunScreen() {
                 ? "Live Run Monitor (manual mode)."
                 : "即時監控記錄（手動模式）。",
       });
+      if (auth && liveGpsPoints.length > 1) tracks.set(auth.athlete.id + "/" + saved.id, liveGpsPoints);
+      setLiveGpsPoints([]);
       run.reset();
       setFinished(null);
       push(
@@ -496,6 +499,7 @@ export function LiveRunScreen() {
             variant="ghost"
             onClick={() => {
               setFinished(null);
+              setLiveGpsPoints([]);
               run.reset();
             }}
           >
@@ -658,7 +662,7 @@ export function LiveRunScreen() {
 
       {/* Collapsible Live 3D GPS Route Map */}
       <Card
-        title={en ? "3D GPS Route Map" : "3D GPS 路線地圖"}
+        title={en ? "3D GPS Route Map" : "跑步路線"}
         actions={
           <Button variant="ghost" size="sm" onClick={() => setMapExpanded((v) => !v)}>
             {mapExpanded ? (en ? "Hide map" : "收合地圖") : (en ? "Show 3D map" : "展開 3D 地圖")}
@@ -670,14 +674,14 @@ export function LiveRunScreen() {
             routePoints={liveGpsPoints.length >= 2 ? liveGpsPoints : null}
             distanceKm={run.distanceKm > 0 ? run.distanceKm : null}
             locale={locale}
-            isLive={run.phase === "running" && liveGpsPoints.length >= 2}
+            isLive
             height={250}
           />
         ) : (
           <p className="field-hint">
             {en
               ? "Open the 3D terrain map to track your live browser GPS route with pace & grade colors."
-              : "展開免費開源 MapLibre 3D 地形圖，支援瀏覽器即時 GPS 軌跡追蹤與配速／坡度著色。"}
+              : "展開後開始記錄定位，收合即暫停。軌跡只保留在目前分頁，重新整理後清除。"}
           </p>
         )}
       </Card>

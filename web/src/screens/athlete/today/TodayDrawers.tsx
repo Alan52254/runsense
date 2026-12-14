@@ -138,7 +138,13 @@ export function ConditionsDrawer({ open, onClose, vm, loading, c, locale }: {
           <Button variant="ghost" icon="x" onClick={onClose} aria-label={locale === "en" ? "Close" : "關閉"} />
         </div>
         <p>
-          {interpolate(c.weatherCity, { city: w.city })} <WeatherStateBadge state={w.state} />
+          {w.scenarioLabel ? (
+            w.scenarioLabel[locale]
+          ) : (
+            <>
+              {interpolate(c.weatherCity, { city: w.city })} <WeatherStateBadge state={w.state} />
+            </>
+          )}
         </p>
       </header>
       <div className="analysis-drawer-body ath-drawer-body">
@@ -173,7 +179,7 @@ export function ConditionsDrawer({ open, onClose, vm, loading, c, locale }: {
             </div>
             <div className="ath-env-row">
               <span>{c.paceAdjust}</span>
-              <strong className="tnum">{climateShiftLabel(vm.climate.speedLossPct, null, c, locale)}</strong>
+              <strong className="tnum">{climateShiftLabel(vm.climate.speedLossPct, null, c, locale, vm.weather.wbgt?.tier)}</strong>
             </div>
             {pace && (
               <div className="ath-env-row is-climate">
@@ -188,7 +194,7 @@ export function ConditionsDrawer({ open, onClose, vm, loading, c, locale }: {
               <Stack gap={2}>
                 <div className="field-label">{c.timeOfDay}</div>
                 <div className="grid-3 ath-slot-grid">
-                  <TimeOfDaySlots slots={vm.climate.slots} c={c} />
+                  <TimeOfDaySlots slots={vm.climate.slots} c={c} locale={locale} />
                 </div>
               </Stack>
             )}

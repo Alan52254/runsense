@@ -169,10 +169,38 @@
 
 .modal-lg { width: min(760px, 100%); }
 
-.segment-add-row {
-  display: flex;
-  flex-wrap: wrap;
+.segment-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(92px, 100%), 1fr));
   gap: 6px;
+  margin-block: 12px 16px;
+}
+.segment-picker button {
+  scroll-margin-block: 96px 210px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  min-height: 76px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--motion-press), border-color var(--motion-press);
+}
+.segment-picker button span { display: flex; gap: 3px; align-items: end; height: 18px; color: var(--text-2); }
+.segment-picker button i { background: currentColor; width: 4px; border-radius: 1px; transform-origin: bottom; }
+.segment-picker button:is(:hover,:focus-visible,:active), .workout-segment[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.segment-picker button:is(:hover,:focus-visible,:active) span { color: var(--accent-ink); }
+@media (max-width: 600px) {
+  .segment-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .segment-editor-card {

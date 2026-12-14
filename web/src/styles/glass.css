@@ -208,28 +208,15 @@
 /* ---------------- Rail ---------------- */
 
 .rail {
-  --rail-overlap: -32px;
-  display: flex;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
   margin: 0;
-  padding: var(--s-2) 0 0;
+  padding: 0;
   list-style: none;
 }
 
-.rail-item {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  transition: margin var(--motion-slide) var(--ease-out);
-}
-
-.rail-item + .rail-item {
-  margin-left: var(--rail-overlap);
-}
-
-.rail.is-expanded .rail-item + .rail-item {
-  margin-left: var(--s-3);
-}
+.rail-item { min-width: 0; overflow-wrap: anywhere; }
 
 .rail-stage {
   display: flex;
@@ -240,12 +227,9 @@
   height: 100%;
   min-height: 72px;
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--border-glass);
-  border-radius: var(--r-inner);
-  background: color-mix(in srgb, var(--bg-surface-2) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 20px var(--rail-shadow-color);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -253,10 +237,8 @@
   transition: border-color var(--motion-press) var(--ease-out), box-shadow var(--motion-press) var(--ease-out);
 }
 
-.rail-stage.is-focused {
-  border-color: var(--border-active);
-  box-shadow: var(--glow-active);
-}
+.rail-stage.is-focused { border-color: var(--border-strong); }
+.rail-stage[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
 .rail-stage-head {
   display: inline-flex;
@@ -266,7 +248,7 @@
   font-weight: var(--fw-bold);
 }
 
-.rail-stage-head svg { color: var(--accent-ink); }
+.rail-stage-head svg { color: var(--text-2); }
 
 .rail-stage-meta {
   font-family: var(--font-num);
@@ -294,19 +276,6 @@
 }
 
 @media (max-width: 600px) {
-  .rail { flex-direction: column; gap: var(--s-2); }
-  .rail-item + .rail-item,
-  .rail.is-expanded .rail-item + .rail-item { margin-left: 0; }
+  .rail { grid-template-columns: 1fr; }
   .rail-stage-detail { grid-template-rows: 1fr; opacity: 1; }
-}
-
-
-/* at rest the previous stage covers this one's left edge: reserve that width so text stays readable */
-.rail-item + .rail-item .rail-stage {
-  padding-left: calc(var(--s-4) - var(--rail-overlap));
-  transition: border-color var(--motion-press) var(--ease-out), box-shadow var(--motion-press) var(--ease-out), padding var(--motion-slide) var(--ease-out);
-}
-.rail.is-expanded .rail-item + .rail-item .rail-stage { padding-left: var(--s-4); }
-@media (max-width: 600px) {
-  .rail-item + .rail-item .rail-stage { padding-left: var(--s-4); }
 }

@@ -12,8 +12,7 @@ import { DATA_QUALITY_LABEL, formatNumber, rpeDescription } from "../../lib/form
 import { localDateTimeToUtcIso } from "../../lib/dateTime.ts";
 import type { Activity } from "../../lib/types.ts";
 import {
-  KIND_ADD_LABEL,
-  SEGMENT_KIND_ORDER,
+  SegmentPicker,
   SegmentEditorCard,
   newBuilderSegment,
 } from "../../components/workoutBuilder.tsx";
@@ -378,6 +377,7 @@ export function LogWorkoutScreen() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm log-structure-toggle"
+                  aria-expanded={structureOpen}
                   onClick={() => setStructureOpen((v) => !v)}
                 >
                   <Icon name={structureOpen ? "chevron-up" : "chevron-down"} size={14} />
@@ -392,13 +392,7 @@ export function LogWorkoutScreen() {
               </Row>
               {structureOpen && (
                 <Stack gap={3} className="log-structure-body">
-                  <div className="segment-add-row">
-                    {SEGMENT_KIND_ORDER.map((kind) => (
-                      <Button key={kind} type="button" size="sm" onClick={() => addSegment(kind)}>
-                        {en ? KIND_ADD_LABEL[kind].en : KIND_ADD_LABEL[kind].zh}
-                      </Button>
-                    ))}
-                  </div>
+                  <SegmentPicker locale={locale} onAdd={addSegment} />
                   {segments.length > 0 && (
                     <div className="stack-sm">
                       {segments.map((segment, index) => (

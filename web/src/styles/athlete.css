@@ -155,7 +155,7 @@ details[open] > .ath-disclosure-summary::after { transform: rotate(-135deg); }
 .ath-hero-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 
 .ath-climate-pill {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
   min-height: 32px; padding: 4px 12px;
   border: 1px solid color-mix(in srgb, var(--climate-cyan) 55%, transparent);
   border-radius: var(--r-pill);
@@ -165,6 +165,8 @@ details[open] > .ath-disclosure-summary::after { transform: rotate(-135deg); }
 }
 .ath-climate-pill strong { font-family: var(--font-num); font-size: var(--fs-16); font-weight: var(--fw-bold); }
 .ath-climate-pill-extra { opacity: 0.85; }
+/* wrap between parts, never inside one: "6:40 /km" and "濕熱很高" stay whole */
+.ath-climate-pill > * { white-space: nowrap; }
 
 .ath-acwr-chip {
   display: inline-flex; align-items: center; gap: 6px;
@@ -332,6 +334,14 @@ details[open] > .ath-disclosure-summary::after { transform: rotate(-135deg); }
 .ath-slot-label { font-size: var(--fs-12); color: var(--text-2); }
 .ath-slot-temp { margin: 3px 0; font-size: var(--fs-16); font-weight: var(--fw-bold); }
 .ath-slot-pace { font-size: var(--fs-12); color: var(--climate-cyan); white-space: nowrap; }
+.ath-slot-wbgt { margin-top: 4px; font-size: var(--fs-12); color: var(--text-2); white-space: nowrap; }
+.ath-slot-wbgt span { display: block; margin-top: 1px; }
+.ath-slot[data-wbgt="HIGH"] .ath-slot-wbgt span,
+.ath-slot[data-wbgt="VERY_HIGH"] .ath-slot-wbgt span { color: var(--warning); }
+/* a black-flag slot is dimmed and its tier spelled out in red */
+.ath-slot[data-wbgt="EXTREME_BLACK_FLAG"] { border-color: color-mix(in srgb, var(--alert-red) 45%, transparent); }
+.ath-slot[data-wbgt="EXTREME_BLACK_FLAG"] :is(.ath-slot-temp, .ath-slot-pace) { opacity: 0.6; }
+.ath-slot[data-wbgt="EXTREME_BLACK_FLAG"] .ath-slot-wbgt span { color: var(--alert-red); font-weight: var(--fw-bold); }
 
 /* ---------------- 歷程回顧 ---------------- */
 
@@ -633,7 +643,7 @@ details[open] > .ath-disclosure-summary::after { transform: rotate(-135deg); }
 
 .activity-overview-split {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
   align-items: start;
 }
@@ -1045,106 +1055,116 @@ details[open] > .ath-disclosure-summary::after { transform: rotate(-135deg); }
 }
 
 /* 3D MapLibre GPS Route Card */
-.run-map-3d-shell {
-  --map-c-fast: var(--accent);
-  --map-c-mid: var(--warning);
-  --map-c-steady: var(--good);
-  --map-c-easy: var(--info);
-  --map-c-hot: var(--danger);
-  position: relative;
-  border-radius: var(--r-lg, 14px);
-  overflow: hidden;
+.track-view { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:10px; }
+.track-summary,.track-tools { display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--fs-13);color:var(--text-2); }
+.track-summary strong { color:var(--text);font-size:var(--fs-20);font-variant-numeric:tabular-nums; }
+.track-view > svg { max-height:var(--track-height);width:100%; background:var(--bg);border-radius:12px; }
+.track-view small { color:var(--text-2);font-size:var(--fs-12); }
+.track-tools button,.track-tools input::file-selector-button {
+  font:inherit;cursor:pointer;min-height:40px;padding:0 12px;border:0;border-radius:9px;
+  color:var(--text);background:var(--surface-2);
+}
+.track-tools button[aria-pressed=true],.track-tools button:hover { background:var(--accent-soft);color:var(--accent-ink); }
+.track-tools input[type=range] { flex:1;min-width:72px;accent-color:var(--accent); }
+.track-tools label,.track-tools input[type=file] { min-width:0;max-width:100%; }
+.track-tools input[type=file] { width:158px; }
+.run-map-3d-canvas { width:100%;height:320px;border-radius:12px;overflow:hidden; }
+.team-heading .page-desc { max-width: 64ch; line-height: 1.65; font-weight: 400; }
+.team-inbox {
+  container-type: inline-size;
+  padding: clamp(16px, 2vw, 24px);
+  background: var(--surface);
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  border-radius: 18px;
+}
+.team-inbox h2, .team-inbox h3, .team-inbox p { margin: 0; }
+.team-inbox h2 { font-size: 16px; line-height: 1.5; }
+.team-inbox h2 span { margin-left: 5px; color: var(--text-muted); font-weight: 500; }
+.team-inbox p { color: var(--text-2); font-size: 13px; line-height: 1.6; font-weight: 400; }
+.team-inbox > p { display: flex; gap: 8px; margin: 7px 0 18px; text-wrap: pretty; }
+.team-inbox > p svg { flex: none; margin-top: 2px; }
+.team-inbox ul, .team-archive { list-style: none; padding: 0; margin: 0; }
+.team-inbox li, .team-identity, .team-actions { display: flex; align-items: center; gap: 12px; }
+.team-inbox li { border-top: 1px solid var(--border); padding: 20px 0; justify-content: space-between; gap: 18px; }
+.team-inbox li:last-child { padding-bottom: 0; }
+.team-identity { min-width: 0; overflow-wrap: anywhere; }
+.team-identity h3 { font-size: 18px; line-height: 1.4; margin-bottom: 4px; font-weight: 700; }
+.team-actions { flex: none; gap: 8px; }
+.team-actions .btn { min-height: 44px; border-radius: 999px; box-shadow: none; font-size: 14px; }
+.team-actions .btn-primary { background: var(--accent); padding-inline: 20px; }
+.team-actions .btn-ghost { color: var(--text-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .team-actions svg { transition: transform var(--motion-press) var(--ease-out); }
+  .team-actions .btn:is(:hover,:focus-visible) svg { transform: translateX(3px); }
+  .team-actions .btn:active { transform: scale(.97); }
+}
+@container (max-width: 490px) {
+  .team-inbox li { flex-direction: column; align-items: stretch; }
+  .team-actions { display: grid; grid-template-columns: 1fr 1.6fr; }
+  .team-actions .btn { padding-inline: 8px; }
 }
 
-.run-map-3d-overlay {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
-  z-index: 4;
+/* ---------------- decision card (ticket 08): the answer first ---------------- */
+
+/* Keep the action and its reason visible, with optional supporting detail. */
+.ath-decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--s-3);
+  padding: var(--s-2) 0 var(--s-4);
+  container-type: inline-size;
+}
+.ath-decision-main h2 {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  pointer-events: none;
+  margin: 0 0 5px;
+  color: var(--text);
+  font-size: clamp(18px, 2vw, 22px);
+  line-height: 1.35;
 }
-
-.run-map-3d-badge {
+/* the light: the level's icon on a tinted disc, quiet enough to sit
+   above the hero, legible from across the room */
+.ath-decision { --light: var(--safety-green); }
+.ath-decision[data-level="adjust"] { --light: var(--warning); }
+.ath-decision[data-level="stop"] { --light: var(--alert-red); }
+.ath-decision-main h2 svg {
+  flex: none; box-sizing: content-box; padding: 6px; border-radius: 50%;
+  color: var(--light); background: color-mix(in srgb, var(--light) 18%, transparent);
+}
+.ath-decision p { margin: 0; max-width: 62ch; font-size: var(--fs-14); line-height: 1.65; font-weight: 400; color: var(--text-2); text-wrap: pretty; }
+.ath-decision[data-level="stop"] p { color: var(--text); font-weight: var(--fw-medium); }
+.ath-decision-why {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink);
-  pointer-events: auto;
-}
-
-.run-map-3d-meta {
-  color: var(--ink-muted);
-}
-
-.run-map-3d-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--info);
-}
-
-.run-map-3d-dot.is-fit {
-  background: var(--accent);
-}
-
-.run-map-3d-dot.is-live {
-  background: var(--good);
-}
-
-.run-map-3d-controls {
-  display: flex;
+  justify-self: start;
   gap: 4px;
-  pointer-events: auto;
-}
-
-.run-map-3d-btn {
-  padding: 4px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-14);
   cursor: pointer;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
-  color: var(--ink-muted);
-  transition: border-color var(--t-fast, 120ms), color var(--t-fast, 120ms), background var(--t-fast, 120ms);
 }
-
-.run-map-3d-btn.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--ink);
+.ath-decision-why:is(:hover,:focus-visible) { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.ath-decision-why[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ath-decision-trace { grid-column: 1 / -1; display: grid; grid-template-rows: 0fr; }
+.ath-decision-trace[data-open] { grid-template-rows: 1fr; }
+.ath-decision-trace > div { overflow: hidden; min-height: 0; }
+.ath-decision-trace p { margin-top: 12px; }
+.ath-decision-trace dl { margin: 12px 0 0; font-size: var(--fs-14); }
+.ath-decision-trace dl > div { display: grid; grid-template-columns: minmax(6em, 24%) 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.ath-decision-trace dt { color: var(--text-2); }
+.ath-decision-trace dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ath-decision-trace small { display: block; color: var(--text-2); margin-top: 3px; font-size: var(--fs-12); }
+@container (max-width: 480px) {
+  .ath-decision-main, .ath-decision-why { grid-column: 1 / -1; }
+  .ath-decision-why { padding: 0; }
 }
-
-.run-map-3d-btn.is-privacy {
-  border-color: var(--good);
-  background: color-mix(in srgb, var(--good) 18%, transparent);
-  color: var(--ink);
-}
-
-.run-map-3d-canvas {
-  width: 100%;
-  height: var(--map-height, 240px);
-}
-
-.run-map-3d-fallback {
-  height: var(--map-height, 240px);
-  display: grid;
-  place-items: center;
-  color: var(--ink-muted);
-  font-size: 13px;
+@media (prefers-reduced-motion: no-preference) {
+  .ath-decision-trace { transition: grid-template-rows var(--motion-reveal) var(--ease-out); }
+  .ath-decision-why svg { transition: transform var(--motion-press) var(--ease-out); }
 }

@@ -4,6 +4,8 @@ import { PaperPlaneTilt } from "@phosphor-icons/react";
 import { canSend, composerHeight, composerHint, composerKeyAction } from "../lib/coachComposer.ts";
 import { lastUserMessage } from "../lib/coachChatUi.ts";
 import { useCoachChat } from "../state/CoachChatContext.tsx";
+import { useCoachPrivacy } from "../state/useCoachPrivacy.ts";
+import { coachPrivacyNote } from "../lib/coachPrivacy.ts";
 
 /** One large rounded input with the send button inside it, and the privacy
  *  note under it once. Enter sends, Shift+Enter breaks the line, ArrowUp in an
@@ -11,6 +13,8 @@ import { useCoachChat } from "../state/CoachChatContext.tsx";
  *  typing; only sending waits. */
 export function CoachComposer({ en, busy }: { en: boolean; busy: boolean }) {
   const coach = useCoachChat();
+  const privacy = useCoachPrivacy();
+  const privacyText = coachPrivacyNote(privacy, en);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useLayoutEffect(() => {
@@ -67,10 +71,9 @@ export function CoachComposer({ en, busy }: { en: boolean; busy: boolean }) {
           <span className="cc-send-label">{en ? "Send" : "發送"}</span>
         </button>
       </form>
-      <p className="cc-privacy">
-        {en
-          ? "Messages and the training data needed to answer are processed by a cloud model; no names, emails or accounts are sent."
-          : "對話與回答所需的訓練資料會送到雲端模型處理，不含姓名、Email 或帳號。"}
+      <p className="cc-privacy" data-privacy={privacy.kind}>
+        <span className="cc-privacy-badge">{privacyText.badge}</span>
+        {privacyText.note}
       </p>
     </footer>
   );

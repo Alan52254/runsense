@@ -1,7 +1,8 @@
 /* Copy for the 今日訓練 screen and its panels. */
 
 import { formatPace, formatPaceRange } from "../../../lib/format.ts";
-import { climateMomentLabel, paceShiftText, type ClimateSlot } from "../../../lib/climateShift.ts";
+import { climateMomentLabel, humidHeatText, paceShiftText, type ClimateSlot } from "../../../lib/climateShift.ts";
+import type { WbgtRiskTier } from "../../../lib/types.ts";
 
 export const DASHBOARD_COPY = {
   "zh-TW": {
@@ -107,7 +108,19 @@ export function interpolate(template: string, params: Record<string, string | nu
 /** "現在 配速快 0.8%" / "18:30 時段 配速慢 0.3%": a climate shift with the
  *  moment it describes, worded by lib/climateShift.ts so every surface uses
  *  one sign convention (slower is 慢, faster is 快). `slot` null is now. */
-export function climateShiftLabel(pct: number, slot: ClimateSlot | null, c: TodayCopy, locale: "zh-TW" | "en"): string {
+export function climateShiftLabel(
+  pct: number,
+  slot: ClimateSlot | null,
+  c: TodayCopy,
+  locale: "zh-TW" | "en",
+  wbgtTier?: WbgtRiskTier | null,
+): string {
+  // On a high-WBGT day the heat is the story; "配速不受影響" would read as "fine".
+  const heat = humidHeatText(wbgtTier, locale);
+  if (heat) {
+    const moment = climateMomentLabel(slot, locale);
+    return locale === "en" ? `${moment[0]!.toUpperCase()}${moment.slice(1)}: ${heat}` : `${moment} ${heat}`;
+  }
   return interpolate(c.climateShift, { moment: climateMomentLabel(slot, locale), shift: paceShiftText(pct, locale) });
 }
 

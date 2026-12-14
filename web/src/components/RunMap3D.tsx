@@ -1,16 +1,7 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import * as maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
-
-/** Compact GPS point: [lon, lat, elevationM?, speedMps?, hrBpm?] */
-export type RoutePoint = [
-  number,
-  number,
-  number | null | undefined,
-  number | null | undefined,
-  number | null | undefined,
-];
-
+import {lazy, Suspense, useEffect, useMemo, useState} from "react";
+import {splits, cumulative, maskEnds, pace, type RoutePoint} from "../lib/runTrack.ts";
+export type {RoutePoint} from "../lib/runTrack.ts";
+const Terrain = lazy(()=>import("./StreetTerrain.tsx"));
 type ColorMode = "pace" | "hr" | "gradient";
 type RouteShape = "track" | "loop" | "outback";
 
@@ -22,22 +13,7 @@ interface RunMap3DProps {
   locale: "zh-TW" | "en";
   isLive?: boolean;
   height?: number;
-}
-
-interface LineFeatureCollection {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    geometry: {
-      type: "LineString";
-      coordinates: Array<[number, number]>;
-    };
-    properties: {
-      pace: number;
-      hr: number;
-      gradient: number;
-    };
-  }>;
+  demo?: boolean;
 }
 
 const TAIPEI_LOOP_DEMO: RoutePoint[] = [
@@ -81,372 +57,92 @@ const TAIPEI_OUTBACK_DEMO: RoutePoint[] = [
   [121.5230, 25.0763, 5.8, 3.71, 151],
 ];
 
-function haversineMeters(lon1: number, lat1: number, lon2: number, lat2: number): number {
-  const R = 6371000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+function color(mode:ColorMode, point:RoutePoint, prev:RoutePoint, meters:number) {
+  const neutral = "--text-muted";
+  if(mode==="hr") return point[4] == null ? neutral : point[4]>155?"--accent":"--climate-cyan";
+  if(mode==="gradient") return point[2]==null||prev[2]==null||meters<1 ? neutral :
+    (point[2]-prev[2])/meters>0.015?"--accent":"--climate-cyan";
+  return !point[3] ? neutral : point[3]>=3.33 ? "--accent" : point[3]>=2.78 ? "--text" : "--climate-cyan";
 }
 
-function applyPrivacyTrim(points: RoutePoint[], trimMeters = 200): RoutePoint[] {
-  if (points.length < 6) return points;
-  let startIdx = 0;
-  let distFromStart = 0;
-  while (startIdx < points.length - 3 && distFromStart < trimMeters) {
-    distFromStart += haversineMeters(
-      points[startIdx][0],
-      points[startIdx][1],
-      points[startIdx + 1][0],
-      points[startIdx + 1][1],
-    );
-    startIdx += 1;
-  }
-
-  let endIdx = points.length - 1;
-  let distFromEnd = 0;
-  while (endIdx > startIdx + 2 && distFromEnd < trimMeters) {
-    distFromEnd += haversineMeters(
-      points[endIdx][0],
-      points[endIdx][1],
-      points[endIdx - 1][0],
-      points[endIdx - 1][1],
-    );
-    endIdx -= 1;
-  }
-
-  return points.slice(startIdx, endIdx + 1);
-}
-
-function buildSegmentsGeoJson(points: RoutePoint[]): LineFeatureCollection {
-  const features: LineFeatureCollection["features"] = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const distM = Math.max(1, haversineMeters(p1[0], p1[1], p2[0], p2[1]));
-    const ele1 = p1[2] ?? 0;
-    const ele2 = p2[2] ?? 0;
-    const gradient = Math.max(-15, Math.min(15, ((ele2 - ele1) / distM) * 100));
-    const speedMps = p2[3] ?? p1[3] ?? 3.2;
-    const paceMinPerKm = speedMps > 0.5 ? Math.min(10, Math.max(2.5, 1000 / speedMps / 60)) : 5.5;
-    const hr = p2[4] ?? p1[4] ?? 148;
-
-    features.push({
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [p1[0], p1[1]],
-          [p2[0], p2[1]],
-        ],
-      },
-      properties: {
-        pace: Number(paceMinPerKm.toFixed(2)),
-        hr: Number(hr),
-        gradient: Number(gradient.toFixed(2)),
-      },
-    });
-  }
-  return { type: "FeatureCollection", features };
-}
-
-function readPalette(shell: HTMLElement | null) {
-  const cs = shell ? getComputedStyle(shell) : null;
-  const pick = (name: string, fallback: string) => cs?.getPropertyValue(name).trim() || fallback;
-  return {
-    fast: pick("--map-c-fast", "orange"),
-    mid: pick("--map-c-mid", "gold"),
-    steady: pick("--map-c-steady", "limegreen"),
-    easy: pick("--map-c-easy", "deepskyblue"),
-    hot: pick("--map-c-hot", "red"),
-  };
-}
-
-function lineColorExpression(
-  mode: ColorMode,
-  palette: ReturnType<typeof readPalette>,
-): maplibregl.ExpressionSpecification {
-  if (mode === "hr") {
-    return [
-      "interpolate",
-      ["linear"],
-      ["get", "hr"],
-      125, palette.easy,
-      145, palette.steady,
-      160, palette.mid,
-      178, palette.hot,
-    ];
-  }
-  if (mode === "gradient") {
-    return [
-      "interpolate",
-      ["linear"],
-      ["get", "gradient"],
-      -6, palette.easy,
-      0, palette.mid,
-      6, palette.hot,
-    ];
-  }
-  return [
-    "interpolate",
-    ["linear"],
-    ["get", "pace"],
-    3.6, palette.fast,
-    4.6, palette.mid,
-    5.5, palette.steady,
-    6.8, palette.easy,
-  ];
-}
-
-export function RunMap3D({
-  routePoints,
-  shape = "loop",
-  distanceKm,
-  elevationGainM,
-  locale,
-  isLive = false,
-  height = 240,
-}: RunMap3DProps) {
-  const en = locale === "en";
-  const shellRef = useRef<HTMLDivElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const [colorMode, setColorMode] = useState<ColorMode>("pace");
-  const [is3D, setIs3D] = useState(true);
-  const [privacyMask, setPrivacyMask] = useState(true);
-  const [mapFailed, setMapFailed] = useState(false);
-
-  const hasRealRoute = Array.isArray(routePoints) && routePoints.length >= 2;
-  const rawPoints = useMemo(() => {
-    if (hasRealRoute && routePoints) return routePoints;
-    if (shape === "track") return TAIPEI_TRACK_DEMO;
-    if (shape === "outback") return TAIPEI_OUTBACK_DEMO;
-    return TAIPEI_LOOP_DEMO;
-  }, [hasRealRoute, routePoints, shape]);
-
-  const activePoints = useMemo(
-    () => (hasRealRoute && privacyMask && !isLive ? applyPrivacyTrim(rawPoints, 200) : rawPoints),
-    [hasRealRoute, privacyMask, isLive, rawPoints],
-  );
-
-  const geojson = useMemo(() => buildSegmentsGeoJson(activePoints), [activePoints]);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    let map: maplibregl.Map;
-    const palette = readPalette(shellRef.current);
-    try {
-      const first = activePoints[0] ?? [121.54, 25.074];
-      map = new maplibregl.Map({
-        container: el,
-        center: [first[0], first[1]],
-        zoom: 14.3,
-        pitch: is3D ? 56 : 0,
-        bearing: -18,
-        attributionControl: false,
-        style: {
-          version: 8,
-          sources: {
-            "dark-basemap": {
-              type: "raster",
-              // TODO: 之後補上 MapTiler / Carto / Google Maps 3D API Key（可透過 VITE_MAP_TILE_URL 設定）
-              // CartoDB dark_all 目前會顯示 "API KEY REQUIRED" 浮水印，暫以 OSM 暗色濾鏡作為免費免 Key 底圖
-              tiles: [
-                import.meta.env.VITE_MAP_TILE_URL ||
-                  "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-              ],
-              tileSize: 256,
-              maxzoom: 19,
-            },
-            "terrain-dem": {
-              type: "raster-dem",
-              tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
-              encoding: "terrarium",
-              tileSize: 256,
-              maxzoom: 15,
-            },
-          },
-          layers: [
-            {
-              id: "dark-basemap-layer",
-              type: "raster",
-              source: "dark-basemap",
-              paint: import.meta.env.VITE_MAP_TILE_URL
-                ? {
-                    "raster-brightness-max": 0.92,
-                    "raster-contrast": 0.12,
-                  }
-                : {
-                    "raster-saturation": -0.8,
-                    "raster-brightness-max": 0.42,
-                    "raster-contrast": 0.25,
-                  },
-            },
-          ],
-          terrain: {
-            source: "terrain-dem",
-            exaggeration: 1.35,
-          },
-        },
-      });
-    } catch {
-      setMapFailed(true);
-      return;
-    }
-
-    mapRef.current = map;
-
-    map.on("load", () => {
-      map.addSource("run-route", {
-        type: "geojson",
-        data: geojson as unknown as maplibregl.GeoJSONSourceSpecification["data"],
-      });
-
-      map.addLayer({
-        id: "run-route-glow",
-        type: "line",
-        source: "run-route",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-width": 10,
-          "line-opacity": 0.24,
-          "line-color": lineColorExpression(colorMode, palette),
-        },
-      });
-
-      map.addLayer({
-        id: "run-route-core",
-        type: "line",
-        source: "run-route",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-width": 4.2,
-          "line-color": lineColorExpression(colorMode, palette),
-        },
-      });
-
-      if (activePoints.length >= 2) {
-        const bounds = new maplibregl.LngLatBounds();
-        for (const pt of activePoints) bounds.extend([pt[0], pt[1]]);
-        map.fitBounds(bounds, {
-          padding: 36,
-          pitch: is3D ? 56 : 0,
-          bearing: -18,
-          duration: 500,
-        });
-      }
-    });
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    const src = map.getSource("run-route") as maplibregl.GeoJSONSource | undefined;
-    if (src) {
-      src.setData(geojson as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
-    }
-    if (activePoints.length >= 2) {
-      const bounds = new maplibregl.LngLatBounds();
-      for (const pt of activePoints) bounds.extend([pt[0], pt[1]]);
-      map.fitBounds(bounds, { padding: 36, duration: 400 });
-    }
-  }, [geojson, activePoints]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    const expr = lineColorExpression(colorMode, readPalette(shellRef.current));
-    if (map.getLayer("run-route-core")) map.setPaintProperty("run-route-core", "line-color", expr);
-    if (map.getLayer("run-route-glow")) map.setPaintProperty("run-route-glow", "line-color", expr);
-  }, [colorMode]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    map.easeTo({ pitch: is3D ? 56 : 0, duration: 350 });
-  }, [is3D]);
-
-  const demoPlaceLabel =
-    shape === "track"
-      ? (en ? "Demo · Taipei Track" : "示範路線 · 臺北田徑場")
-      : (en ? "Demo · Dajia Riverside" : "示範路線 · 臺北大佳河濱");
-
-  const shellVars = { "--map-height": `${height}px` } as CSSProperties;
-
-  return (
-    <div ref={shellRef} className="run-map-3d-shell" style={shellVars}>
-      <div className="run-map-3d-overlay">
-        <div className="run-map-3d-badge">
-          <span className={`run-map-3d-dot ${isLive ? "is-live" : hasRealRoute ? "is-fit" : ""}`} />
-          <span>
-            {isLive
-              ? (en ? "Live GPS" : "即時 GPS 定位")
-              : hasRealRoute
-                ? (en ? "FIT GPS 3D Route" : "實測 FIT 3D 路線")
-                : demoPlaceLabel}
-          </span>
-          {distanceKm ? <span className="run-map-3d-meta">· {distanceKm.toFixed(1)} km</span> : null}
-          {elevationGainM ? <span className="run-map-3d-meta">· +{Math.round(elevationGainM)} m</span> : null}
-        </div>
-
-        <div className="run-map-3d-controls">
-          {(["pace", "hr", "gradient"] as ColorMode[]).map((m) => {
-            const active = colorMode === m;
-            const label =
-              m === "pace"
-                ? (en ? "Pace" : "配速")
-                : m === "hr"
-                  ? (en ? "HR" : "心率")
-                  : (en ? "Grade" : "坡度");
-            return (
-              <button
-                key={m}
-                type="button"
-                className={`run-map-3d-btn ${active ? "is-active" : ""}`}
-                onClick={() => setColorMode(m)}
-              >
-                {label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="run-map-3d-btn"
-            onClick={() => setIs3D((v) => !v)}
-          >
-            {is3D ? "3D" : "2D"}
-          </button>
-          {hasRealRoute && !isLive && (
-            <button
-              type="button"
-              className={`run-map-3d-btn ${privacyMask ? "is-privacy" : ""}`}
-              title={en ? "Hide first/last 200m around home" : "遮罩起終點 200m 隱私區"}
-              onClick={() => setPrivacyMask((v) => !v)}
-            >
-              {en ? "Privacy" : "隱私遮罩"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {mapFailed ? (
-        <div className="run-map-3d-fallback">
-          {en ? "WebGL 3D map unavailable in this browser." : "此瀏覽器環境暫不支援 WebGL 3D 地圖"}
-        </div>
-      ) : (
-        <div ref={containerRef} className="run-map-3d-canvas" />
-      )}
+export function RunMap3D({routePoints,shape,distanceKm,locale,isLive=false,demo=false,height=310}:RunMap3DProps) {
+  const en=locale==="en";
+  const [mode,setMode]=useState<ColorMode>("pace");
+  const [street,setStreet]=useState(false);
+  const [tilted,setTilted]=useState(true);
+  const [rotation,setRotation]=useState(-20);
+  const [mask,setMask]=useState(true);
+  const [cursor,setCursor]=useState<number|null>(null);
+  const [playing,setPlaying]=useState(false);
+  const raw=useMemo(()=>routePoints?.length ? routePoints : !demo ? [] :
+    shape==="track"?TAIPEI_TRACK_DEMO:shape==="outback"?TAIPEI_OUTBACK_DEMO:TAIPEI_LOOP_DEMO,[routePoints,demo,shape]);
+  const dist=useMemo(()=>cumulative(raw),[raw]);
+  const rows=useMemo(()=>splits(raw,dist),[raw,dist]);
+  const points=useMemo(()=>mask&&!demo&&!isLive ? maskEnds(raw,dist):raw,[raw,dist,mask,demo,isLive]);
+  const meters=useMemo(()=>cumulative(points),[points]);
+  const colors=useMemo(()=>points.map((p,i)=>color(mode,p,points[i-1]??p,meters[i]-meters[i-1])),[points,mode,meters]);
+  const end=points.length-1;
+  const selected=Math.max(0,Math.min(end,cursor??end));
+  useEffect(()=>{
+    if(!playing||selected>=end) return;
+    const timer=setTimeout(()=>setCursor(Math.min(end,selected+Math.max(1,Math.ceil(end/180)))),Math.max(45,5000/end));
+    return ()=>clearTimeout(timer);
+  },[playing,selected,end]);
+  const canMask=!demo&&!isLive&&raw.length>1;
+  const privacy=canMask && <button type="button" aria-pressed={mask} onClick={()=>{setStreet(false);setMask(!mask);setCursor(null)}}>
+    {mask?(en?"Show ends":"顯示頭尾"):(en?"Hide 200 m":"隱藏前後 200 m")}</button>;
+  if(end<1) return <div className="track-tools">{raw.length>1?(en?"Too short after masking.":"隱藏頭尾後沒有足夠的軌跡。"):(en?"Waiting for GPS fixes":"等待 GPS 定位，請確認定位權限。")}{privacy}</div>;
+  const current=points[selected];
+  const angle=tilted?rotation*Math.PI/180:0;
+  const elevation=points.find(p=>p[2]!=null)?.[2];
+  const xy=points.map(([lon,lat,alt])=>{
+    const x=(lon-points[0][0])*111320*Math.cos(lat*Math.PI/180), y=(points[0][1]-lat)*111320;
+    return [x*Math.cos(angle)-y*Math.sin(angle),(x*Math.sin(angle)+y*Math.cos(angle))*(tilted?0.63:1)-
+      (tilted&&alt!=null&&elevation!=null?(alt-elevation)*2:0)];
+  });
+  const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const scale=Math.min(550/Math.max(1,x1-x0),236/Math.max(1,y1-y0));
+  const screen=xy.map(([x,y])=>[320+(x-(x0+x1)/2)*scale,150+(y-(y0+y1)/2)*scale]);
+  const stride=Math.max(1,Math.ceil(end/1600));
+  const sections=screen.flatMap((point,i)=>i>0&&(i%stride===0||i===end)?[{point,i,from:screen[Math.floor((i-1)/stride)*stride]}]:[]);
+  const total=dist.at(-1)??0;
+  const active=playing&&selected<end;
+  return <section className="track-view" aria-label={en?"Route replay":"路線回放"}>
+    <div className="track-summary">
+      <strong>{(total/1000).toFixed(2)} km</strong>
+      {demo?(en?"Sample track · not this activity":"示範軌跡，非本次實測"):(en?"GPS track":"GPS 軌跡")}
+      {!demo&&distanceKm!=null && <span>{en?"Activity":"活動"} {distanceKm.toFixed(2)} km</span>}
     </div>
-  );
+    <div className="track-tools">
+      {(["pace","hr","gradient"] as const).map(key=><button key={key} type="button" aria-pressed={mode===key} onClick={()=>setMode(key)}>
+        {key==="pace"?(en?"Pace":"配速"):key==="hr"?(en?"HR":"心率"):(en?"Grade":"坡度")}</button>)}
+      <button type="button" aria-pressed={tilted} onClick={()=>setTilted(!tilted)}>{tilted?"3D":"2D"}</button>
+      {privacy}
+    </div>
+    {street?<Suspense fallback={<p>{en?"Loading…":"載入中…"}</p>}><Terrain points={points} colors={colors} selected={selected} tilted={tilted} en={en}/></Suspense>:
+      <svg viewBox="0 0 640 300" style={{"--track-height": height+"px"} as React.CSSProperties} role="img" aria-label={en?"Projected GPS trace":"GPS 軌跡投影"}>
+        {tilted && sections.map(({point:[x,y],from:[a,b],i})=><path key={i} d={["M",a,b,"L",x,y,x,y+14,a,b+14,"Z"].join(" ")} fill={"var("+colors[i]+")"} opacity=".2"/>)}
+        {sections.map(({point:[x,y],from:[a,b],i})=><line key={i} x1={a} y1={b} x2={x} y2={y} stroke={"var("+colors[i]+")"} strokeWidth="6" strokeLinecap="round" opacity={selected>=i?1:.44}/>)}
+        <circle cx={screen[0][0]} cy={screen[0][1]} r="7" fill="var(--surface)" stroke="var(--text)" strokeWidth="3"/>
+        <circle cx={screen[selected][0]} cy={screen[selected][1]} r="10" fill="var(--accent)" stroke="var(--text)" strokeWidth="4"/>
+      </svg>}
+    <small>{mode==="pace"?(en?"Orange ≤ 5:00 · Cyan > 6:00 /km":"橘 ≤ 5:00 · 青 > 6:00 /km"):mode==="hr"?"Orange > 155 bpm":"Orange > 1.5%"} · {en?"Grey = missing":"灰色為缺值"}</small>
+    <div className="track-summary">
+      <strong>{(meters[selected]/1000).toFixed(2)} km</strong>
+      {pace(current[3])} · {current[2]?.toFixed(0)??"—"} m · {current[4]??"—"} bpm
+    </div>
+    <div className="track-tools">
+      <button type="button" onClick={()=>{if(selected===end)setCursor(0);setPlaying(!active)}}>{active?(en?"Pause":"暫停"):(en?"Replay":"回放")}</button>
+      <input type="range" aria-label={en?"Route position":"路線位置"} min={0} max={end} value={selected} onChange={e=>{setCursor(Number(e.target.value));setPlaying(false)}}/>
+      {tilted&&!street&&<button type="button" onClick={()=>setRotation(rotation+45)}>{en?"Rotate":"旋轉"}</button>}
+    </div>
+    <div className="track-tools"><button type="button" onClick={()=>setStreet(!street)}>{street?(en?"Trace":"軌跡"):(en?"Terrain map":"地形地圖")}</button>
+      <small>{street?"OpenStreetMap · AWS":(en?"Online tiles use this area":"開啟會向外部圖磚服務請求此區地圖")}</small>
+    </div>
+    {!isLive && rows.length>0 && <details><summary>{en?"Kilometre splits":"每公里配速"} · {en?"GPS estimate":"全程 GPS 估算"}</summary>
+      {rows.map(row=><div className="track-summary" key={row.km}><span>{row.km.toFixed(2)} km</span><strong>{row.label}</strong></div>)}
+    </details>}
+  </section>;
 }

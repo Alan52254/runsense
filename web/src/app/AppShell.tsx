@@ -28,7 +28,8 @@ interface NavEntry {
   end?: boolean;
 }
 
-const HEALTH_COACH = { zh: "健康教練", en: "Health Coach" };
+const HEALTH_COACH = { zh: "AI 健康教練", en: "AI Coach" };
+const MESSAGES = { zh: "聊天室", en: "Messages" };
 
 const ATHLETE_NAV: { section: MessageKey; items: NavEntry[] }[] = [
   {
@@ -41,6 +42,7 @@ const ATHLETE_NAV: { section: MessageKey; items: NavEntry[] }[] = [
       { to: "/app/history", label: "history", icon: "history" },
       { to: "/app/load", label: "load", icon: "trend" },
       { to: "/app/body", label: "body", icon: "body-status" },
+      { to: "/app/messages", label: MESSAGES, icon: "messages" },
       { to: "/app/coach-chat", label: HEALTH_COACH, icon: "coach-note" },
       { to: "/app/method", label: "method", icon: "activity" },
     ],
@@ -61,6 +63,7 @@ const COACH_NAV: { section: MessageKey; items: NavEntry[] }[] = [
       { to: "/coach", label: "teamOverview", icon: "users", end: true },
       { to: "/coach/review", label: "scheduleReview", icon: "calendar" },
       { to: "/coach/assignments", label: "assignments", icon: "assignment" },
+      { to: "/coach/messages", label: MESSAGES, icon: "messages" },
       { to: "/coach/coach-chat", label: HEALTH_COACH, icon: "coach-note" },
     ],
   },
@@ -133,6 +136,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
     syncing,
     pendingCount,
     memberships,
+    offlineRooms,
     refreshAssignments,
   } = useWorkspace();
 
@@ -141,19 +145,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
   // the shell's own ambient status; a screen appends weather, load, triage
   const tickerItems = useMemo<TickerItem[]>(() => {
     const en = locale === "en";
-    // the athlete header already carries the connection toggle at its right
-    // edge; saying 連線良好 twice is noise, so the ticker only carries it
-    // where that toggle is absent (coach workspace)
-    const connection: TickerItem[] = workspace === "athlete" ? [] : [
-      {
-        id: "connection",
-        icon: online ? "wifi" : "wifi-off",
-        tone: online ? "safe" : "alert",
-        text: t(online ? "online" : "offline"),
-      },
-    ];
     const shell: TickerItem[] = [
-      ...connection,
       {
         id: "sync",
         icon: "refresh",
@@ -166,7 +158,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
       },
     ];
     return [...(screenTicker?.items ?? []), ...shell];
-  }, [locale, online, pendingCount, syncing, screenTicker, t, workspace]);
+  }, [locale, pendingCount, syncing, screenTicker, t]);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const { openCoach, closeCoach } = useCoachChat();
   const onCoachPage = isCoachChatPath(location.pathname);
@@ -174,6 +166,10 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
   useEffect(() => {
     if (onCoachPage) closeCoach();
   }, [onCoachPage, closeCoach]);
+  const onMessages = location.pathname.endsWith("/messages");
+  const demo = auth?.mode==="demo";
+  const offline = offlineRooms?.[workspace];
+  const [reachable,setReachable] = useState<boolean|null>(null);
   const [teamChatOpen, setTeamChatOpen] = useState(false);
   // 團隊課表審核 opens the chat on one athlete's room
   const [chatFocusRoom, setChatFocusRoom] = useState<{ roomId: string; at: number } | null>(null);
@@ -182,11 +178,11 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
       const roomId = (e as CustomEvent<{ roomId: string }>).detail?.roomId;
       if (!roomId) return;
       setChatFocusRoom({ roomId, at: Date.now() });
-      setTeamChatOpen(true);
+      if(!onMessages)setTeamChatOpen(true);
     };
     window.addEventListener("runsense:open-chat", onOpen);
     return () => window.removeEventListener("runsense:open-chat", onOpen);
-  }, []);
+  }, [onMessages]);
   const [chatUnread, setChatUnread] = useState(0);
   const chatToken = auth?.accessToken ?? null;
   // the latest refreshAssignments without restarting the poll when it changes
@@ -197,6 +193,12 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
   // confirms a plan, or a revoke) also re-fetches assignments, so today's
   // workout and the coach's schedule update without logging in again.
   useEffect(() => {
+    if (offline) {
+      const tick=()=>void offline.listRooms().then(r=>setChatUnread(r.rooms.reduce((total,r)=>total+r.unread,0)));
+      tick();
+      const id=window.setInterval(tick,1000);
+      return ()=>window.clearInterval(id);
+    }
     if (!chatApiConfigured || !chatToken) return;
     let alive = true;
     let lastSeen: string | null = null;
@@ -204,18 +206,19 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
       try {
         const r = await getChatRooms(chatToken);
         if (!alive) return;
+        setReachable(true);
         setChatUnread(r.unread_total);
         const seen = r.rooms.map((room) => `${room.id}:${room.last_at ?? ""}`).join("|");
         if (lastSeen !== null && seen !== lastSeen) void refreshAssignmentsRef.current();
         lastSeen = seen;
       } catch {
-        /* offline: keep the last count */
+        if(alive)setReachable(false);
       }
     };
     void tick();
     const id = window.setInterval(() => void tick(), 3000);
     return () => { alive = false; window.clearInterval(id); };
-  }, [chatToken]);
+  }, [chatToken,offline]);
   const [mfaOpen, setMfaOpen] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
   const [mfaError, setMfaError] = useState<string | null>(null);
@@ -280,16 +283,16 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
   const mobileNav =
     workspace === "athlete"
       ? ATHLETE_MOBILE_TABS.map((to) => athleteItems.find((item) => item.to === to)!).filter(Boolean)
-      : (nav[0]?.items ?? []);
+      : (nav[0]?.items ?? []).filter(item=>item.label!==HEALTH_COACH);
   const mobileMoreItems =
-    workspace === "athlete" ? athleteItems.filter((item) => !ATHLETE_MOBILE_TABS.includes(item.to)) : [];
+    workspace === "athlete" ? athleteItems.filter((item) => !ATHLETE_MOBILE_TABS.includes(item.to)) : nav[0].items.filter(item=>item.label===HEALTH_COACH);
   const mobileMoreActive = mobileMoreItems.some((item) =>
     location.pathname.startsWith(item.to),
   );
   const meta = pageMetaFor(location.pathname);
   const navLabel = (label: NavEntry["label"]) =>
     typeof label === "string" ? t(label) : locale === "en" ? label.en : label.zh;
-  const pageTitle = onCoachPage
+  const pageTitle = onMessages ? navLabel(MESSAGES) : onCoachPage
     ? navLabel(HEALTH_COACH)
     : meta.title === "RunSense"
       ? meta.title
@@ -299,7 +302,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
   function switchWorkspace(next: Workspace) {
     if (next === workspace) return;
     if (enterWorkspace(next)) {
-      navigate(next === "athlete" ? "/app" : "/coach");
+      navigate((next === "athlete" ? "/app" : "/coach")+(onMessages?"/messages":""));
     } else {
       setMfaOpen(true);
     }
@@ -317,7 +320,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
     setMfaOpen(false);
     setMfaCode("");
     setMfaError(null);
-    navigate("/coach");
+    navigate(onMessages?"/coach/messages":"/coach");
   }
 
   return (
@@ -350,6 +353,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
                     <Icon name={item.icon} size={17} />
                   </span>
                   {navLabel(item.label)}
+                  {item.label===MESSAGES && chatUnread>0 && <span className="nav-item-count">{chatUnread}</span>}
                   {item.to === "/app/history" && pendingCount > 0 && (
                     <span className="nav-item-count">{pendingCount}</span>
                   )}
@@ -360,6 +364,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
               ))}
             </div>
           ))}
+          {workspace==="athlete" && <button type="button" className="nav-item sync-action" onClick={()=>setOnline(!online)}><Icon name="refresh" size={16}/>{online ? (locale==="en"?"Pause activity sync":"暫停活動同步") : (locale==="en"?"Resume activity sync":"恢復活動同步")}</button>}
         </nav>
 
         <div className="sidebar-foot" ref={menuRef} style={{ position: "relative" }}>
@@ -459,7 +464,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
       </aside>
 
       <div className="main">
-        <header className="topbar">
+        <header className={onMessages?"topbar messaging":"topbar"}>
           <div className="topbar-title" ref={topbarTitleRef}>
             {pageTitle}
           </div>
@@ -474,7 +479,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
           </div>
 
           <div className="topbar-actions">
-            {workspace === "athlete" && pendingCount > 0 && (
+            {!onMessages && workspace === "athlete" && pendingCount > 0 && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -485,18 +490,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
                 {syncing ? t("syncing") : t("syncCount", { count: pendingCount })}
               </Button>
             )}
-            {chatApiConfigured && chatToken && (
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary team-chat-trigger"
-                onClick={() => setTeamChatOpen(true)}
-                aria-haspopup="dialog"
-              >
-                <Icon name="coach-note" size={15} />
-                <span>{locale === "en" ? "Team Chat" : "聊天室"}</span>
-                {chatUnread > 0 && <span className="chat-unread">{chatUnread > 99 ? "99+" : chatUnread}</span>}
-              </button>
-            )}
+
             <button
               type="button"
               className="btn btn-sm btn-secondary health-coach-trigger"
@@ -510,25 +504,20 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
               <span className="label-full">{locale === "en" ? "Health Coach" : "健康教練"}</span>
               <span className="label-short">{locale === "en" ? "Health Coach" : "健康教練"}</span>
             </button>
-            {workspace === "athlete" && (
-              <button
-                type="button"
-                className="conn-toggle"
-                aria-pressed={online}
-                aria-label={t(online ? "online" : "offline")}
-                onClick={() => setOnline(!online)}
-                title={t("connectionHint")}
-              >
-                <span className="conn-dot" aria-hidden="true" />
-                <span className="conn-label">{t(online ? "online" : "offline")}</span>
-              </button>
-            )}
+            <span className="data-mode" role="status" title={demo?"資料只留在此分頁，重新整理後清除":"依聊天室 API 回應顯示連線狀態"}>
+              {demo ? (locale==="en"?"Offline demo":"離線示範") : reachable===null ? (locale==="en"?"Connecting":"連線中") : reachable ? (locale==="en"?"Connected":"已連線") : (locale==="en"?"Disconnected":"連線中斷")}
+            </span>
           </div>
         </header>
 
         <main className="content" ref={contentRef}>
           <div className="content-inner">
-            <Outlet />
+            {onMessages ? <section className="message-page" aria-label={navLabel(MESSAGES)}>
+              {offline || chatToken ? <TeamChatPanel key={workspace} embedded open offline={offline}
+                focusRoom={chatFocusRoom} accessToken={chatToken??""} onClose={()=>navigate(workspace==="coach"?"/coach":"/app")}
+                switchRole={()=>switchWorkspace(workspace==="coach"?"athlete":"coach")}
+                onAssignmentsChanged={()=>void refreshAssignments()} /> : <p>請重新登入以查看聊天室。</p>}
+            </section> : <Outlet />}
           </div>
         </main>
       </div>
@@ -591,7 +580,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
               <span>
                 <strong>{navLabel(item.label)}</strong>
                 <small>
-                  {isCoachChatPath(item.to)
+                  {item.label===MESSAGES ? (locale==="en"?"Team and direct messages":"教練與選手對話") : isCoachChatPath(item.to)
                     ? locale === "en"
                       ? "Ask about today's run, pace or how you feel"
                       : "問今天的課表、配速或哪裡不舒服"
@@ -605,6 +594,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
             </button>
           ))}
         </div>
+        <button type="button" className="btn btn-secondary" onClick={()=>setOnline(!online)}>{online ? (locale==="en"?"Pause activity sync":"暫停活動同步") : (locale==="en"?"Resume activity sync":"恢復活動同步")}</button>
         <div className="mobile-language-row mobile-workspace-row">
           <span><Icon name="users" size={18} /> {t("workspaceLabel")}</span>
           <WorkspaceSwitch
@@ -669,7 +659,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
       </Modal>
 
       <CoachChatDrawer />
-      {chatToken && (
+      {chatToken && !onMessages && (
         <TeamChatPanel open={teamChatOpen} onClose={() => setTeamChatOpen(false)} accessToken={chatToken} focusRoom={chatFocusRoom} onAssignmentsChanged={() => void refreshAssignments()} />
       )}
     </div>

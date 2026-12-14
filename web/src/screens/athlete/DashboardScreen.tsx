@@ -9,6 +9,7 @@ import { deriveTodayViewModel } from "../../lib/todayViewModel.ts";
 import { useWorkspace } from "../../state/WorkspaceContext.tsx";
 import { useAuth } from "../../state/AuthContext.tsx";
 import { apiConfigured } from "../../data/apiClient.ts";
+import { demoTrainingPlan } from "../../data/demoTrainingPlan.ts";
 import { useLocale } from "../../state/LocaleContext.tsx";
 import { formatLocalDateLong } from "../../lib/format.ts";
 import { DASHBOARD_COPY, climateShiftLabel, interpolate } from "./today/todayCopy.ts";
@@ -16,6 +17,7 @@ import { TodayHero } from "./today/TodayHero.tsx";
 import { acwrChipText } from "../../lib/acwr.ts";
 import { CoachSessionStructure, SystemSessionStructure } from "./today/SessionStructure.tsx";
 import { RankedPlanPanel } from "./today/RankedPlanPanel.tsx";
+import { DecisionCard } from "./today/DecisionCard.tsx";
 import { UpcomingAssignments } from "./today/UpcomingAssignments.tsx";
 import {
   BodyStatusPanel,
@@ -69,7 +71,9 @@ export function DashboardScreen() {
         {
           locale,
           apiConfigured,
-          plan: liveTrainingPlan,
+          // offline demo: a fixture shaped like the ranker's answer, so the
+          // comparison panel shows the ranker instead of nothing
+          plan: apiConfigured ? liveTrainingPlan : demoTrainingPlan(today, loadRatio),
           selectedCandidateId,
           guidance: liveGuidance,
           offlineRecommendation: recommendation,
@@ -79,7 +83,7 @@ export function DashboardScreen() {
         },
         new Date(),
       ),
-    [locale, liveTrainingPlan, selectedCandidateId, liveGuidance, recommendation, liveWeather, weather, loadRatio],
+    [locale, liveTrainingPlan, selectedCandidateId, liveGuidance, recommendation, liveWeather, weather, loadRatio, today],
   );
 
   const todayHasRecord = allActivities.some((a) => a.localTrainingDate === today);
@@ -106,8 +110,11 @@ export function DashboardScreen() {
     !toneText.trim() || toneText === fallbackTone.text || liveGuidance?.tone_variant_id === "NEUTRAL_FALLBACK";
   const insightText = toneIsFiller ? vm.rankingReason : toneText;
 
-  const { temperatureC, humidityPct, city, state: weatherState } = vm.weather;
+  const { temperatureC, humidityPct, state: weatherState } = vm.weather;
+  // a fixed demo scenario names itself rather than borrowing the Athlete's city
+  const city = vm.weather.scenarioLabel?.[locale] ?? vm.weather.city;
   const { speedLossPct } = vm.climate;
+  const nowWbgtTier = vm.weather.wbgt?.tier ?? null;
   const { ratio: acwr, zone: acwrZone } = vm.acwr;
   const bodyLabel = bodyStatusLabel(latestInjury, locale);
   const tickerContribution = useMemo<ShellTickerContribution>(() => {
@@ -121,7 +128,7 @@ export function DashboardScreen() {
           ? `${city} ${temperatureC.toFixed(0)}°C · ${humidityPct ?? "—"}% humidity`
           : `${city} ${temperatureC.toFixed(0)}°C · 濕度 ${humidityPct ?? "—"}%`,
       });
-      items.push({ id: "pace-impact", icon: "wind", tone: "climate", text: climateShiftLabel(speedLossPct, null, c, locale) });
+      items.push({ id: "pace-impact", icon: "wind", tone: "climate", text: climateShiftLabel(speedLossPct, null, c, locale, nowWbgtTier) });
     } else {
       items.push({ id: "weather", icon: "cloud", tone: "neutral", text: c.weatherUnavailable });
     }
@@ -137,7 +144,7 @@ export function DashboardScreen() {
       onOpenDetails: () => setEnvOpen(true),
       detailsLabel: en ? "Weather and conditions" : "天候與環境詳情",
     };
-  }, [en, c, locale, city, temperatureC, humidityPct, weatherState, speedLossPct, acwr, acwrZone, redFlag, bodyLabel]);
+  }, [en, c, locale, city, temperatureC, humidityPct, weatherState, speedLossPct, nowWbgtTier, acwr, acwrZone, redFlag, bodyLabel]);
   useShellTicker(tickerContribution);
 
   return (
@@ -146,7 +153,7 @@ export function DashboardScreen() {
         <Stack gap={1}>
           <Row gap={2}>
             <h1 className="page-title">{auth?.athlete.name}</h1>
-            <Badge tone="good" dot>{auth?.athlete.city || "Taipei"}</Badge>
+            <Badge tone="neutral">{auth?.athlete.city || "Taipei"}</Badge>
           </Row>
           <p className="page-desc">
             {formatLocalDateLong(today, locale)} · {interpolate(c.timezone, { timezone: auth?.athlete.timezone ?? "Asia/Taipei" })}
@@ -168,6 +175,8 @@ export function DashboardScreen() {
 
       <div className="ath-dash-grid">
         <div className="ath-main">
+          {/* Layer 0: the answer, before any workout detail (ticket 08) */}
+          <DecisionCard verdict={vm.verdict} locale={locale} />
           {/* Layer 1: the three-second departure decision */}
           <TodayHero
             vm={vm}

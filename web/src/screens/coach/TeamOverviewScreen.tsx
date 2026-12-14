@@ -17,12 +17,37 @@ import { DEMO_TEAM_NAME } from "../../data/demoData.ts";
 import { useLocale } from "../../state/LocaleContext.tsx";
 import { Row, Stack } from "../../components/Layout.tsx";
 import { Text } from "../../components/Text.tsx";
+import { useMemo, useState } from "react";
+import { Icon } from "../../components/Icon.tsx";
+import { sortByTodayRisk, teamTodayRisk, type TeamTodayRisk } from "../../lib/teamTodayRisk.ts";
+import { wbgtText } from "../../lib/todayVerdict.ts";
+import type { WbgtReading } from "../../lib/types.ts";
+
+const LIGHT_ICON = { green: "check", yellow: "gauge", red: "alert" } as const;
+
+/** 今日建議 cell: the light, the advice in words, then why and what it could not see. */
+function TodayRiskCell({ risk, en }: { risk: TeamTodayRisk; en: boolean }) {
+  return (
+    <div className={`co-today is-${risk.light}`}>
+      <span className="co-today-advice">
+        <Icon name={LIGHT_ICON[risk.light]} size={15} />
+        {risk.advice}
+      </span>
+      {risk.reasons.length > 0 && <span className="co-today-why">{risk.reasons.join(en ? "; " : "；")}</span>}
+      {risk.unseen.length > 0 && (
+        <span className="co-today-unseen">
+          {en ? `Not shared: ${risk.unseen.join(", ")}` : `未授權：${risk.unseen.join("、")}`}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function TeamOverviewScreen() {
   const { locale, t } = useLocale();
   const en = locale === "en";
   const navigate = useNavigate();
-  const { coachRoster, departedNotice, consentRevokedAt, liveTeamName, rosterStatus } =
+  const { coachRoster, departedNotice, consentRevokedAt, liveTeamName, rosterStatus, liveWeather, weather } =
     useWorkspace();
   const teamName = apiConfigured
     ? (liveTeamName ?? (en ? "No team assigned" : "尚未指派團隊"))
@@ -32,6 +57,27 @@ export function TeamOverviewScreen() {
     training_load: en ? "Training-load trend" : "訓練負荷趨勢",
     injury_status: en ? "Body-status summary" : "身體回報（有無不適／程度）",
   } as const;
+
+  // Ticket 08: one light per athlete for today. Heat is the WBGT at the
+  // coach's own city (location is not a shared scope); the rest comes only
+  // from the scopes each athlete shares.
+  const teamWbgt: WbgtReading | null = apiConfigured
+    ? liveWeather?.wbgt_c != null && liveWeather.wbgt_risk_tier
+      ? {
+          c: liveWeather.wbgt_c,
+          uncertaintyC: liveWeather.wbgt_uncertainty_c ?? null,
+          isEstimated: liveWeather.wbgt_is_estimated ?? true,
+          tier: liveWeather.wbgt_risk_tier,
+        }
+      : null
+    : (weather.wbgt ?? null);
+  const [sortByRisk, setSortByRisk] = useState(true);
+  const risks = useMemo(
+    () => new Map(coachRoster.map((a) => [a.athleteId, teamTodayRisk(a, teamWbgt, locale)])),
+    [coachRoster, teamWbgt, locale],
+  );
+  const rows = sortByRisk ? sortByTodayRisk(coachRoster, (a) => risks.get(a.athleteId)!) : coachRoster;
+  const needAction = [...risks.values()].filter((r) => r.light !== "green").length;
 
   const withLoad = coachRoster.filter((a) => a.grantedScopes.includes("training_load"));
   const withInjury = coachRoster.filter((a) => a.grantedScopes.includes("injury_status"));
@@ -70,12 +116,34 @@ export function TeamOverviewScreen() {
         <header className="co-panel-head">
           <h2 className="co-panel-title">{en ? "Athlete status" : "選手狀態"}</h2>
           <p className="co-panel-sub">{en ? "Fields without consent say “Not authorized” instead of appearing blank, which could be misread as no data." : "未授權的欄位顯示為「未授權」，而不是空白 —— 空白會被誤讀成「沒有資料」。"}</p>
+          <div className="co-today-bar">
+            <p className="co-today-summary" role="status">
+              <strong>
+                {en ? `${needAction} of ${coachRoster.length} should change today's plan` : `今天有 ${needAction} / ${coachRoster.length} 位需要調整`}
+              </strong>
+              <span>
+                {teamWbgt
+                  ? `${en ? "Heat at your city: " : "你所在城市的濕熱："}${wbgtText(teamWbgt, locale)}`
+                  : en ? "No WBGT for your city yet; heat is not part of these lights." : "你所在城市還沒有 WBGT，這些燈號未計入濕熱。"}
+              </span>
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              aria-pressed={sortByRisk}
+              onClick={() => setSortByRisk((v) => !v)}
+            >
+              <Icon name="trend" size={15} />
+              {sortByRisk ? (en ? "Sorted by today's risk" : "依今日風險排序") : (en ? "Roster order" : "依名單順序")}
+            </button>
+          </div>
         </header>
         <div className="table-scroll">
           <table className="table co-table">
             <thead>
               <tr>
                 <th>{en ? "Athlete" : "選手"}</th>
+                <th>{en ? "Today" : "今日建議"}</th>
                 <th>{en ? "Last workout" : "最近訓練"}</th>
                 <th className="num">{en ? "7-day load" : "7 天負荷"}</th>
                 <th className="num">{en ? "28-day weekly equivalent" : "28 天週等效"}</th>
@@ -86,7 +154,7 @@ export function TeamOverviewScreen() {
               </tr>
             </thead>
             <tbody>
-              {coachRoster.map((athlete) => {
+              {rows.map((athlete) => {
                 const loadGranted = athlete.grantedScopes.includes("training_load");
                 const injuryGranted = athlete.grantedScopes.includes("injury_status");
                 const summaryGranted = athlete.grantedScopes.includes("activity_summary");
@@ -107,6 +175,9 @@ export function TeamOverviewScreen() {
                           </Text>
                         </Stack>
                       </Row>
+                    </td>
+                    <td>
+                      <TodayRiskCell risk={risks.get(athlete.athleteId)!} en={en} />
                     </td>
                     <td className="muted">
                       {summaryGranted ? (

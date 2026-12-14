@@ -11,6 +11,7 @@ import {
   CaretRight,
   CaretUp,
   ChartLineUp,
+  Chats,
   ChatCircleText,
   Check,
   ClipboardText,
@@ -65,6 +66,7 @@ export type IconName =
   | "chevron-right"
   | "chevron-up"
   | "cloud"
+  | "messages"
   | "coach-note"
   | "download"
   | "drop"
@@ -113,6 +115,7 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   "chevron-right": CaretRight,
   "chevron-up": CaretUp,
   cloud: Cloud,
+  messages: Chats,
   "coach-note": ChatCircleText,
   download: DownloadSimple,
   drop: Drop,

@@ -25,6 +25,20 @@ test("slot distance wraps around midnight", () => {
   assert.equal(resolveTimeOfDaySlot([slots[0]!, slots[1]!], 23)?.label, "morning");
 });
 
+test("a black-flag slot is never the one highlighted while a safer slot exists", () => {
+  const humid = [
+    { label: "morning" as const, hour: 6, temperatureC: 27.2, speedLossPct: 0.4, wbgtC: 25.9, wbgtTier: "HIGH" as const },
+    { label: "midday" as const, hour: 12, temperatureC: 34.7, speedLossPct: 0.2, wbgtC: 33.3, wbgtTier: "EXTREME_BLACK_FLAG" as const },
+    { label: "evening" as const, hour: 18, temperatureC: 32.2, speedLossPct: 0, wbgtC: 29.1, wbgtTier: "VERY_HIGH" as const },
+  ];
+  // 13:00 is nearest noon, but noon is a black flag: the next-nearest slot wins
+  assert.equal(resolveTimeOfDaySlot(humid, 13)?.label, "evening");
+  assert.equal(resolveTimeOfDaySlot(humid, 10)?.label, "morning");
+  // when every slot is a black flag there is nothing safer to point at
+  const allBlack = humid.map((x) => ({ ...x, wbgtTier: "EXTREME_BLACK_FLAG" as const }));
+  assert.equal(resolveTimeOfDaySlot(allBlack, 13)?.label, "midday");
+});
+
 test("no slots means no slot", () => {
   assert.equal(resolveTimeOfDaySlot([], 9), null);
 });

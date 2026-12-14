@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { demoRooms } from "../data/demoRooms.ts";
 import { buildDemoWorkspace } from "../data/demoData.ts";
 import type { DemoWorkspace } from "../data/demoData.ts";
 import {
@@ -136,6 +137,7 @@ export interface DeletionRequest {
 }
 
 interface WorkspaceContextValue extends DemoWorkspace {
+  offlineRooms: ReturnType<typeof demoRooms> | null;
   /** AU records plus, when the Garmin flag is on, garmin_epoc records. */
   allActivities: Activity[];
   trainingLoad: TrainingLoadResult;
@@ -337,6 +339,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ? { ...seeded, activities: [...restored, ...seeded.activities] }
       : seeded;
   });
+
+  const sessionKey = auth?.signedInAtUtc;
+  const athleteName = auth?.athlete.name ?? "";
+  const offlineRooms = useMemo(() => {
+    if (!sessionKey || apiConfigured) return null;
+    return demoRooms({id:accountId,name:athleteName},data.today,(rows,remove)=>{
+      setData(prev=>({...prev,assignments:[...prev.assignments.filter(a=>!remove || !a.id.startsWith(remove+"-")),...rows]}));
+    });
+  }, [sessionKey,accountId,athleteName,data.today]);
+  useEffect(()=>{
+    if (!apiConfigured) setData(prev=>({...prev,assignments:prev.assignments.filter(a=>a.id.startsWith("asg_"))}));
+  },[sessionKey]);
 
   const [preferences, setPreferences] = useState<Preferences>({
     llmToneEnabled: true,
@@ -1505,6 +1519,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const value: WorkspaceContextValue = {
     ...data,
+    offlineRooms,
     coachRoster,
     memberships,
     consents,

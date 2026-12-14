@@ -6,10 +6,28 @@
  * conditions drawer, health coach figures -- goes through paceShiftText, so
  * the same day never reads as a loss in one place and a bonus in another. */
 
+import type { WbgtRiskTier } from "./types.ts";
+
 type Locale = "zh-TW" | "en";
 
-/** "慢 0.8%" / "快 0.8%" / "不受影響". */
-export function paceShiftText(pct: number, locale: Locale): string {
+/** WBGT tiers at which the heat, not the pace shift, is the story. */
+const HUMID_HEAT: Partial<Record<WbgtRiskTier, Record<Locale, string>>> = {
+  HIGH: { "zh-TW": "濕熱高", en: "high humid heat" },
+  VERY_HIGH: { "zh-TW": "濕熱很高", en: "very high humid heat" },
+  EXTREME_BLACK_FLAG: { "zh-TW": "濕熱黑旗", en: "black-flag heat" },
+};
+
+/** "濕熱很高" when the WBGT tier is HIGH or above, else null. */
+export function humidHeatText(wbgtTier: WbgtRiskTier | null | undefined, locale: Locale): string | null {
+  return (wbgtTier && HUMID_HEAT[wbgtTier]?.[locale]) ?? null;
+}
+
+/** "慢 0.8%" / "快 0.8%" / "不受影響". With a WBGT tier of HIGH or above it
+ *  names the humid heat instead: a temperature-only pace model reads ~0% on a
+ *  humid 29 °C day, and "no change" would tell the runner the day is fine. */
+export function paceShiftText(pct: number, locale: Locale, wbgtTier?: WbgtRiskTier | null): string {
+  const heat = humidHeatText(wbgtTier, locale);
+  if (heat) return heat;
   const en = locale === "en";
   const size = Math.abs(pct).toFixed(1);
   if (size === "0.0") return en ? "no change" : "不受影響";

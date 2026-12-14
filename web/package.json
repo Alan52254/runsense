@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "demo:offline": "vite --mode offline --port 5174",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",

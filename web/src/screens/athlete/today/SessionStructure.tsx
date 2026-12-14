@@ -111,7 +111,7 @@ export function CoachSessionStructure({ assignment, accessToken, coachPaceLossPc
   return (
     <GlassPanel className="ath-panel" as="section" aria-label={title}>
       <h2 className="ath-panel-title">{title}</h2>
-      <Rail label={title} stages={toRailStages(display)} onSelect={(key) => setOpenKey((prev) => (prev === key ? null : key))} />
+      <Rail selectedId={openKey} label={title} stages={toRailStages(display)} onSelect={(key) => setOpenKey((prev) => (prev === key ? null : key))} />
       {openIndex >= 0 && structure[openIndex] && (
         <div className="ath-rail-note">
           <SegmentWeatherDetail

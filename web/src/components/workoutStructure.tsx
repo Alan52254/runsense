@@ -201,6 +201,13 @@ export function WorkoutStructureView({
               key={segment.key}
               onClick={clickable ? () => onToggleExpand!(segment.key) : undefined}
               role={clickable ? "button" : undefined}
+              aria-expanded={clickable ? expanded : undefined}
+              onKeyDown={clickable ? (event) => {
+                if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  onToggleExpand(segment.key);
+                }
+              } : undefined}
               tabIndex={clickable ? 0 : undefined}
             >
               <span className="workout-segment-index">{String(index + 1).padStart(2, "0")}</span>

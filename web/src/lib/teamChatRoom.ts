@@ -54,6 +54,7 @@ export interface TeamChatState {
   cards: ChatCardWire[];
   isCoach: boolean;
   firstUnreadId: string | null;
+  personal: {room:string; question:string; answer:string; citations:{title:string;source_url:string}[]} | null;
   sending: boolean;
   drafting: boolean;
   error: string | null;
@@ -107,6 +108,7 @@ export function createTeamChatRoom(
     cards: [],
     isCoach: false,
     firstUnreadId: null,
+    personal:null,
     sending: false,
     drafting: false,
     error: null,
@@ -214,7 +216,11 @@ export function createTeamChatRoom(
       if (!body || !roomId) return false;
       set({ sending: true, error: null });
       try {
-        await transport.send(roomId, toSendableMention(body));
+        const result = await transport.send(roomId, toSendableMention(body)) as {private_answer?:string;citations?:{title:string;source_url:string}[]} | undefined;
+        if(result?.private_answer) {
+          set({personal:{room:roomId,question:body,answer:result.private_answer,citations:result.citations??[]}});
+          pendingScroll="bottom";
+        } else set({personal:null});
         onSent?.();
         await loadMessages();
         return true;

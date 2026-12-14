@@ -1,3 +1,4 @@
+import { ArrowRight } from "@phosphor-icons/react";
 import { useState } from "react";
 import {
   Badge,
@@ -52,6 +53,17 @@ export function TeamScreen() {
 
   const [leaveTarget, setLeaveTarget] = useState<string | null>(null);
 
+  const [responding, setResponding] = useState<{ id: string; accept: boolean } | null>(null);
+  async function respond(id: string, accept: boolean) {
+    if (responding) return;
+    setResponding({ id, accept });
+    try {
+      await (accept ? acceptInvitation : declineInvitation)(id);
+    } finally {
+      setResponding(null);
+    }
+  }
+
   const timezone = auth?.athlete.timezone ?? "Asia/Taipei";
   const instant = (value: string) => new Intl.DateTimeFormat(locale, {
     timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
@@ -65,11 +77,11 @@ export function TeamScreen() {
 
   return (
     <>
-      <div className="page-head">
+      <div className="page-head team-heading">
         <div>
           <h1 className="page-title">{en ? "Team & consent" : "團隊與授權"}</h1>
           <p className="page-desc">
-            {en ? "Teams never own copies of your training data. What a coach can see is decided at request time from active membership, role permissions, and your current consent scopes." : "團隊不會擁有你的訓練資料副本。教練能看到什麼，是在查詢的當下依據「有效成員關係 + 角色權限 + 授權範圍」動態決定的。"}
+            {en ? "You decide what each team can see. Change sharing settings at any time." : "你可以為每個團隊設定分享範圍，隨時調整教練能看到的資料。"}
           </p>
         </div>
       </div>
@@ -90,42 +102,32 @@ export function TeamScreen() {
       )}
 
       {invitations.length > 0 && (
-        <Card
-          title={en ? `${invitations.length} pending invitation${invitations.length === 1 ? "" : "s"}` : `${invitations.length} 個待處理的邀請`}
-          subtitle={en ? "Joining a team always requires your approval; a coach cannot enroll you unilaterally." : "加入團隊一定要經過你的同意，教練無法單方面把你加進去。"}
-          flush
-        >
+        <section className="team-inbox" aria-labelledby="pending-teams">
+          <h2 id="pending-teams">{en ? "Team invitations" : "團隊邀請"} <span>{invitations.length}</span></h2>
+          <p><Icon name="lock" size={16} />{en ? "Joining does not share your data. Choose what to share after you join." : "接受邀請不會自動分享資料。加入後，再逐項選擇要分享的內容。"}</p>
           <ul>
             {invitations.map((invite) => (
-              <li
-                key={invite.teamId}
-                style={{ padding: "16px 20px", borderBottom: "1px solid var(--border)" }}
-              >
-                <div className="row-between">
-                  <div className="row" style={{ gap: 12 }}>
-                    <Avatar name={invite.teamName} large />
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{invite.teamName}</div>
-                      <div className="field-hint">
-                        {en ? "Coach" : "教練"} {invite.coachName} · {en ? "Invited" : "邀請於"}{" "}
-                        {formatRelative(invite.invitedAtUtc, Date.now(), locale)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="row" style={{ gap: 8 }}>
-                    <Button onClick={() => declineInvitation(invite.teamId)}>{en ? "Decline" : "婉拒"}</Button>
-                    <Button variant="primary" onClick={() => acceptInvitation(invite.teamId)}>
-                      {en ? "Accept" : "接受邀請"}
-                    </Button>
+              <li key={invite.teamId} aria-busy={responding?.id === invite.teamId}>
+                <div className="team-identity">
+                  <Avatar name={invite.teamName} large />
+                  <div>
+                    <h3>{invite.teamName}</h3>
+                    <p>{en ? "Coach" : "教練"} {invite.coachName} · {formatRelative(invite.invitedAtUtc, Date.now(), locale)}</p>
                   </div>
                 </div>
-                <Notice tone="neutral" icon="info" >
-                  {en ? "Accepting makes you a member only. You still choose each sharing scope independently; nothing is enabled by default." : "接受邀請只代表成為成員。你要分享哪些範圍，接受之後仍然逐項自己決定，預設不會全開。"}
-                </Notice>
+                <div className="team-actions" role="group" aria-label={invite.teamName}>
+                  <Button variant="ghost" disabled={!!responding} onClick={() => void respond(invite.teamId, false)}>
+                    {responding?.id === invite.teamId && !responding.accept ? (en ? "Declining…" : "婉拒中…") : (en ? "Decline" : "婉拒")}
+                  </Button>
+                  <Button variant="primary" disabled={!!responding} onClick={() => void respond(invite.teamId, true)}>
+                    {responding?.id === invite.teamId && responding.accept ? (en ? "Joining…" : "加入中…") : (en ? "Accept invite" : "接受邀請")}
+                    <ArrowRight size={17} weight="bold" aria-hidden="true" />
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
       {activeTeams.length === 0 ? (
@@ -144,7 +146,7 @@ export function TeamScreen() {
             subtitle={`${en ? "Coach" : "教練"} ${team.coachName} · ${en ? "Since" : "自"} ${team.joinedAtUtc ? instant(team.joinedAtUtc) : "—"}${en ? "" : " 起"}`}
             actions={
               <div className="row" style={{ gap: 8 }}>
-                <Badge tone="good" dot>
+                <Badge>
                   {en ? "Active member" : "有效成員"}
                 </Badge>
                 <Button size="sm" onClick={() => setLeaveTarget(team.teamId)}>
@@ -184,7 +186,7 @@ export function TeamScreen() {
               </div>
 
               <Notice tone="neutral" icon="shield" title={en ? "Sharing changes apply immediately" : "分享設定會立即套用"}>
-                {en ? "Each roster request uses your current sharing settings. Disabled data is not retained in the projection." : "教練每次開啟名單時，都會依你當下的分享設定決定可見內容；關閉後不會繼續顯示舊資料。"}
+                {en ? "Only current coaches with permission can see what you share. Leaving the team ends access." : "只有具備權限的教練能查看你授權的項目。離隊後，教練就無法再查看。"}
               </Notice>
             </div>
           </Card>
@@ -193,7 +195,7 @@ export function TeamScreen() {
 
       {pastTeams.length > 0 && (
         <Card title={en ? "Former teams" : "已離開的團隊"} flush>
-          <ul>
+          <ul className="team-archive">
             {pastTeams.map((team) => (
               <li
                 key={team.teamId}
