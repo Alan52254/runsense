@@ -3,6 +3,7 @@
  * block they're building (pace/time for a warm-up, reps/distance/rest for an
  * interval, a plain duration for a rest break, and so on). */
 
+import { motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import { Button, Field, Segmented } from "./ui.tsx";
 import { Icon } from "./Icon.tsx";
@@ -38,14 +39,45 @@ export const SEGMENT_KIND_ORDER: WorkoutAssignmentSegment["kind"][] = [
   "cooldown",
 ];
 
-export const KIND_ADD_LABEL: Record<WorkoutAssignmentSegment["kind"], { zh: string; en: string }> = {
-  warmup: { zh: "＋熱身", en: "+ Warm-up" },
-  interval: { zh: "＋間歇", en: "+ Interval" },
-  recovery: { zh: "＋小休", en: "+ Short rest" },
-  rest: { zh: "＋大休", en: "+ Rest" },
-  jog: { zh: "＋慢跑", en: "+ Easy jog" },
-  cooldown: { zh: "＋收操", en: "+ Cool-down" },
+// These shapes identify block types, not measured pace or intensity.
+const profiles = {
+  warmup: [4, 6, 9, 12, 16],
+  interval: [16, 5, 16, 5, 16],
+  recovery: [9, 5, 5, 5, 9],
+  rest: [3, 3, 3, 3, 3],
+  jog: [9, 10, 9, 10, 9],
+  cooldown: [16, 12, 9, 6, 4],
 };
+
+export function SegmentPicker({ locale, onAdd }: {
+  locale: Locale;
+  onAdd: (kind: BuilderSegment["kind"]) => void;
+}) {
+  const reduce = useReducedMotion();
+  const en = locale === "en";
+  return (
+    <div className="segment-picker" role="group" aria-label={en ? "Add a block" : "新增段落"}>
+      {SEGMENT_KIND_ORDER.map((kind) => {
+        const label = KIND_DEFAULT_LABEL[kind][en ? "en" : "zh"];
+        return (
+          <motion.button key={kind} type="button" onClick={() => onAdd(kind)}
+            aria-label={(en ? "Add " : "新增") + label}
+            whileTap={reduce ? undefined : { scale: 0.96 }}
+            whileHover="preview" whileFocus="preview" initial="idle" animate="idle">
+            <span aria-hidden="true">
+              {profiles[kind].map((height, i) => (
+                <motion.i key={i} style={{ height }}
+                  variants={{ idle: { scaleY: 1 }, preview: { scaleY: reduce ? 1 : [1, 0.55, 1] } }}
+                  transition={{ duration: 0.24, delay: i * 0.035 }} />
+              ))}
+            </span>
+            {label}
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function newBuilderSegment(kind: WorkoutAssignmentSegment["kind"], locale: Locale): BuilderSegment {
   const label = locale === "en" ? KIND_DEFAULT_LABEL[kind].en : KIND_DEFAULT_LABEL[kind].zh;
@@ -224,8 +256,10 @@ export function SegmentEditorCard({
     onChange(patch);
   }
 
+  const reduce = useReducedMotion();
   return (
-    <div className="segment-editor-card">
+    <motion.div className="segment-editor-card" layout={reduce ? false : "position"}
+      initial={reduce ? false : { opacity: 0.6, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
       <div className="segment-editor-head">
         <span className="segment-editor-index">{String(index + 1).padStart(2, "0")}</span>
         <input
@@ -429,6 +463,6 @@ export function SegmentEditorCard({
           />
         )}
       </div>
-    </div>
+    </motion.div>
   );
 }

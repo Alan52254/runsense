@@ -30,3 +30,14 @@ test("now and a time slot are named apart", () => {
   assert.equal(climateMomentLabel("evening", "en"), "18:30 slot");
   assert.equal(climateMomentLabel(null, "en"), "now");
 });
+
+test("on a high-WBGT day the text names the humid heat instead of 'no change'", () => {
+  // Temperature-only pace models read ~0% on a humid 29 °C day; WBGT is what
+  // makes it dangerous, so the pace line must not tell the runner it is fine.
+  assert.equal(paceShiftText(0, "zh-TW", "VERY_HIGH"), "濕熱很高");
+  assert.equal(paceShiftText(0.2, "zh-TW", "EXTREME_BLACK_FLAG"), "濕熱黑旗");
+  assert.equal(paceShiftText(0, "en", "HIGH"), "high humid heat");
+  // below HIGH the plain pace wording stays
+  assert.equal(paceShiftText(0, "zh-TW", "MODERATE"), "不受影響");
+  assert.equal(paceShiftText(0.8, "zh-TW", null), "慢 0.8%");
+});

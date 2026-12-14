@@ -851,6 +851,22 @@
   text-align: center;
 }
 
+/* where the model runs, named before the sentence that explains it */
+.cc-privacy-badge {
+  display: inline-block;
+  margin-inline-end: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.cc-privacy[data-privacy="local"] .cc-privacy-badge {
+  border-color: var(--climate);
+  color: var(--climate);
+}
+
 /* ---------------- the logo as the coach's face ---------------- */
 
 .bm {
@@ -1290,10 +1306,12 @@
 
 .gl-filter-options {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
+.gl-filter-options .cc-choice { border: 0; border-radius: 9px; min-height: 38px; background: transparent; color: var(--text-2); }
+.gl-filter-options .cc-choice[aria-pressed="true"] { background: var(--surface-2); color: var(--text); box-shadow: none; }
+.gl-filter-options .cc-choice:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 .gl-note {
   font-size: var(--fs-13);

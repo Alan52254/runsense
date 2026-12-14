@@ -224,7 +224,7 @@ export function TodayHero({
               <ClimatePill
                 label={`${climateMomentLabel(vm.climate.heroSlot, locale)} ${c.weatherAdjustedPace}`}
                 pace={paceShapeText(vm.climate.heroPace)}
-                extra={paceShiftText(vm.climate.heroPct, locale)}
+                extra={paceShiftText(vm.climate.heroPct, locale, vm.climate.activeSlot ? vm.climate.activeSlot.wbgtTier : vm.weather.wbgt?.tier)}
               />
             )}
       </div>

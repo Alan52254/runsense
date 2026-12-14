@@ -965,3 +965,26 @@ a.btn:hover {
 .settings-copy { color: var(--text); line-height: 1.75; }
 .settings-aside { max-width: 44ch; text-align: right; }
 .section-heading-desc { max-width: 76ch; }
+
+.data-mode { border:0;background:transparent;color:var(--text-2);font-size:var(--fs-12);white-space:nowrap;padding:8px 0; }
+.message-page { height:calc(100dvh - 146px);min-height:360px;overflow:hidden;border-radius:16px;background:var(--surface); }
+.message-page .chat-panel {height:100%;grid-template-columns:minmax(190px,28%) minmax(0,1fr)}
+.message-page .chat-draft-btn.demo-swap {flex-shrink:0;white-space:nowrap;color:var(--accent-ink);font-size:var(--fs-13)}
+@media(max-width:720px){
+  .message-page {height:calc(100dvh - 182px);border-radius:10px}
+  .message-page .chat-panel {grid-template-columns:minmax(0,1fr)}
+  .message-page .chat-main-title span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .message-page .chat-main-close {display:none}
+  .data-mode {font-size:12px}
+}
+
+.topbar.messaging .topbar-ticker {display:none}
+.topbar.messaging .topbar-actions {margin-inline-start:auto}
+.sync-action {background:none;border:none;cursor:pointer;text-align:start;font:inherit;}
+.personal-answer {margin:12px auto;white-space:pre-line}
+.personal-answer a {display:block;color:var(--accent-ink)}
+@media(max-width:720px){
+ .message-page {height:calc(100dvh - 190px - env(safe-area-inset-bottom))}
+ .message-page .chat-panel {display:block}
+ .message-page .chat-main-title span {max-width:125px}
+}

@@ -155,15 +155,35 @@ export interface TimeOfDayTemperatureEstimate {
   hour: number;
   temperatureC: number;
   speedLossPct: number;
+  /** Ticket 04 WBGT for this slot; absent from older servers. */
+  wbgtC?: number | null;
+  wbgtTier?: WbgtRiskTier | null;
+}
+
+export type WbgtRiskTier = "LOW" | "MODERATE" | "HIGH" | "VERY_HIGH" | "EXTREME_BLACK_FLAG";
+
+/** Outdoor WBGT now: the humid-heat figure the safety rule acts on. */
+export interface WbgtReading {
+  c: number;
+  /** ± °C, the estimate band shown beside the figure. */
+  uncertaintyC: number | null;
+  isEstimated: boolean;
+  tier: WbgtRiskTier;
 }
 
 export interface WeatherSnapshot {
   state: WeatherState;
   /** REQ-WEATHER-LOCATION-001: the city the user picked in settings. */
   city: string;
+  /** Set when these figures are a fixed demo scenario rather than a reading
+   *  for the signed-in Athlete's city; the screen shows it instead of the
+   *  city so sample weather is never presented as theirs. */
+  scenarioLabel?: { "zh-TW": string; en: string };
   temperatureC: number | null;
   humidityPct: number | null;
   observedAtUtc: string | null;
+  /** null or absent: the server sent no WBGT (older build, or no humidity). */
+  wbgt?: WbgtReading | null;
   /** % of running speed lost right now vs. the athlete's sex-specific
    *  optimal-temperature curve (El Helou et al. 2012, PLOS ONE, Table S3),
    *  scaled by how typical today's temperature is for this month/city.

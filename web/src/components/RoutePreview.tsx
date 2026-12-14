@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { parseGpx, tracks } from "../lib/runTrack.ts";
+import { useAuth } from "../state/AuthContext.tsx";
 import { RunMap3D, type RoutePoint } from "./RunMap3D.tsx";
 
 type SegmentLike = { kind: string };
@@ -79,7 +82,7 @@ export function RoutePreview({
   variant?: "card" | "watermark";
   routePoints?: RoutePoint[] | null;
 }) {
-  const en = locale === "en";
+
   const shape = inferShape(structure, distanceKm);
 
   if (variant === "watermark") {
@@ -96,18 +99,39 @@ export function RoutePreview({
     );
   }
 
-  void en;
+  return <HistoryRoute key={seedId} id={seedId} shape={shape} distanceKm={distanceKm} locale={locale}
+    routePoints={routePoints} elevationGainM={elevationGainM} />;
+}
 
-  return (
-    <div className="route-preview-card">
-      <RunMap3D
-        routePoints={routePoints}
-        shape={shape}
-        distanceKm={distanceKm}
-        elevationGainM={elevationGainM}
-        locale={locale}
-        height={240}
-      />
+function HistoryRoute({id,shape,distanceKm,locale,routePoints}:{
+  id:string;shape:RouteShape;distanceKm:number|null;locale:"en"|"zh-TW";routePoints?:RoutePoint[]|null;elevationGainM?:number;
+}) {
+  const {auth}=useAuth();
+  const en=locale==="en";
+  const [imported,setImported]=useState<RoutePoint[]>();
+  const [revision,setRevision]=useState(0);
+  const [error,setError]=useState(false);
+  const [demo,setDemo]=useState(false);
+  const recorded=tracks.get(auth?.athlete.id + "/" + id)??routePoints;
+  const points=imported??recorded;
+  return <div className="route-preview-card">
+    {!points&&!demo&&<p className="field-hint">{en?"No saved GPS track. Open a GPX on this device.":"這筆活動沒有 GPS 軌跡。可開啟本機 GPX 檔回放，不會上傳檔案。"}</p>}
+    <div className="track-tools">
+      <label>{en?"Local GPX":"本機 GPX"} <input type="file" accept=".gpx" onChange={async e=>{
+        const file=e.currentTarget.files?.[0];
+        if(!file)return;
+        e.currentTarget.value="";
+        try{
+          if(file.size>12*1024*1024)throw Error("size");
+          setImported(parseGpx(await file.text()));setRevision(v=>v+1);setDemo(false);setError(false);
+        }catch{setError(true)}
+      }}/></label>
+      {imported&&<button type="button" onClick={()=>setImported(undefined)}>{en?"Close GPX":"關閉 GPX"}</button>}
+      {!points&&<button type="button" onClick={()=>setDemo(!demo)}>{demo?(en?"Close sample":"關閉示範"):(en?"Try 3D replay":"試用 3D 回放")}</button>}
     </div>
-  );
+    {error&&<p role="alert">{en?"Choose a single-segment GPX under 12 MB.":"請選擇小於 12 MB 且含單段軌跡的 GPX。"}</p>}
+    {imported&&<small>{en?"Local file, not verified against the activity":"本機檔案，未核對是否為同一次活動"}</small>}
+    {(points||demo)&&<RunMap3D key={imported?"gpx"+revision:id} routePoints={points} shape={shape} demo={demo}
+      distanceKm={distanceKm} locale={locale}/>}
+  </div>;
 }

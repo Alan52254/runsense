@@ -94,6 +94,7 @@ function AppRoutes() {
         <Route path="body" element={<BodyStatusScreen />} />
         <Route path="method" element={<MethodScreen />} />
         <Route path="team" element={<TeamScreen />} />
+        <Route path="messages" element={null} />
         <Route path="coach-chat" element={<CoachChatScreen />} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="profile" replace />} />
@@ -116,6 +117,7 @@ function AppRoutes() {
         <Route path="athletes/:athleteId" element={<AthleteDetailScreen />} />
         <Route path="review" element={<ScheduleReviewScreen />} />
         <Route path="assignments" element={<AssignmentsScreen />} />
+        <Route path="messages" element={null} />
         <Route path="coach-chat" element={<CoachChatScreen />} />
       </Route>
 

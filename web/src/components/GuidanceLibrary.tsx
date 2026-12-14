@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Article, ArrowSquareOut, Flag, ShieldCheck, TrendUp } from "@phosphor-icons/react";
-import { browseGuidanceLibrary } from "../data/apiClient.ts";
+import { guidanceSnapshot } from "../data/guidanceSnapshot.ts";
+import { ApiError, browseGuidanceLibrary } from "../data/apiClient.ts";
 import type { GuidancePassageWire } from "../data/apiClient.ts";
 import { useAuth } from "../state/AuthContext.tsx";
 
@@ -47,10 +48,18 @@ export function GuidanceLibrary({
   const [bodyPart, setBodyPart] = useState(initialBodyPart ?? "");
   const [phase, setPhase] = useState(initialPhase ?? "");
   const [passages, setPassages] = useState<GuidancePassageWire[] | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "error" | "login">("idle");
 
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!auth?.accessToken) return;
+    setPassages(null);
+    if (auth?.mode === "demo") {
+      setPassages(guidanceSnapshot.filter(row =>
+        (!bodyPart || row.body_parts.includes(bodyPart)) && (!phase || row.phase === phase)));
+      setStatus("idle");
+      return;
+    }
+    if (!auth?.accessToken) { setStatus("login"); return; }
     let cancelled = false;
     setStatus("loading");
 
@@ -63,22 +72,21 @@ export function GuidanceLibrary({
         setPassages(response.passages);
         setStatus("idle");
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) return;
-        setStatus("error");
+        setStatus(error instanceof ApiError && error.status === 401 ? "login" : "error");
       });
 
     return () => {
       cancelled = true;
     };
-  }, [auth?.accessToken, bodyPart, phase]);
+  }, [auth?.mode, auth?.accessToken, bodyPart, phase, retry]);
 
   return (
     <div className="gl">
       <p className="gl-intro">
-        {en
-          ? "Everything your coach says is anchored to published sports medicine and exercise science guidance. Browse it here, whether or not anything hurts."
-          : "教練說的每一句話，都對齊已發表的運動醫學與運動科學指引。這裡隨時可以翻閱，不必等到哪裡不舒服。"}
+        {auth?.mode === "demo" ? (en ? "Offline library · " : "離線指引 · ") : ""}
+        {en ? "Browse summaries by area and recovery stage." : "依部位和階段查看摘要與文獻來源。" }
       </p>
 
       <FilterRow
@@ -104,12 +112,17 @@ export function GuidanceLibrary({
         <p className="gl-note">{en ? "Loading guidance…" : "正在載入指引…"}</p>
       )}
 
+      {status === "login" && <p role="alert">{en ? "Sign in again to view guidance." : "請重新登入以查看指引。"}</p>}
       {status === "error" && (
         <p className="gl-note gl-note--error" role="alert">
-          {en ? "Could not load the guidance just now." : "目前無法載入指引，稍後再試。"}
+          {en ? "Could not load the guidance just now." : "目前無法載入指引。"} <button type="button" className="btn btn-sm" onClick={() => setRetry(v => v + 1)}>{en ? "Retry" : "重試"}</button>
         </p>
       )}
 
+      {passages && <div className="gl-meta">
+        <span role="status">{en ? passages.length + " results" : "顯示 " + passages.length + " 筆摘要"}</span>
+        {(phase || bodyPart) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => {setBodyPart("");setPhase("")}}>{en ? "Clear filters" : "清除篩選"}</button>}
+      </div>}
       {passages?.length === 0 && status === "idle" && (
         <p className="gl-note">
           {en ? "Nothing matches those filters yet." : "這個篩選條件目前沒有對應的內容。"}
@@ -171,8 +184,8 @@ function GuidanceCard({ passage, en }: { passage: GuidancePassageWire; en: boole
 
       <div className="gl-meta">
         <span>{passage.publisher}</span>
-        <a href={passage.source_url} target="_blank" rel="noopener noreferrer" className="gl-source">
-          {en ? "Open source" : "查看原文"}
+        <a href={passage.source_url} target="_blank" rel="noopener noreferrer" className="gl-source" aria-label={(en ? "Source · " : "文獻來源 · ") + passage.publisher + " · " + passage.title}>
+          {en ? "Source" : "文獻來源"}
           <ArrowSquareOut size={12} aria-hidden="true" />
         </a>
       </div>

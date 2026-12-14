@@ -405,8 +405,11 @@ export function buildDemoWorkspace(): DemoWorkspace {
   ];
 
   const weather: WeatherSnapshot = {
-    state: "LIVE",
+    // A fixed scenario, not a reading: the same Taipei-August figures are
+    // shown to every persona, so they are labelled as such (see below).
+    state: "CACHED",
     city: DEMO_ATHLETE.city,
+    scenarioLabel: { "zh-TW": "示範情境・臺北 8 月傍晚", en: "Demo scenario · Taipei, August evening" },
     temperatureC: 31.4,
     humidityPct: 78,
     observedAtUtc: new Date(Date.now() - 12 * 60_000).toISOString(),
@@ -430,10 +433,16 @@ export function buildDemoWorkspace(): DemoWorkspace {
     speedLossPctRelativeToNormal: 0.0,
     climateNormalTemperatureC: 29.5,
     climateNormalReferenceC: 31.3,
+    // WBGT from backend/app/heat_stress.py estimate_wbgt (Liljegren 2008,
+    // 30% cloud assumed, so ±0.7°C and flagged as an estimate). The slot
+    // humidities (88/60/72%) are assumed for the scenario, not forecast.
+    // Midday crosses the 30°C black flag even though its temperature-only
+    // slowdown reads ~0%: the humidity is what makes this day dangerous.
+    wbgt: { c: 29.0, uncertaintyC: 0.7, isEstimated: true, tier: "VERY_HIGH" },
     timeOfDayEstimates: [
-      { label: "morning", hour: 6, temperatureC: 27.2, speedLossPct: 0.39 },
-      { label: "midday", hour: 12, temperatureC: 34.7, speedLossPct: 0.2 },
-      { label: "evening", hour: 18, temperatureC: 32.2, speedLossPct: 0.0 },
+      { label: "morning", hour: 6, temperatureC: 27.2, speedLossPct: 0.39, wbgtC: 25.9, wbgtTier: "HIGH" },
+      { label: "midday", hour: 12, temperatureC: 34.7, speedLossPct: 0.2, wbgtC: 33.3, wbgtTier: "EXTREME_BLACK_FLAG" },
+      { label: "evening", hour: 18, temperatureC: 32.2, speedLossPct: 0.0, wbgtC: 29.1, wbgtTier: "VERY_HIGH" },
     ],
   };
 
@@ -571,7 +580,10 @@ export function buildDemoWorkspace(): DemoWorkspace {
     weather,
     recommendation,
     toneVariants,
-    selectedToneVariantId: "SUPPORTIVE_A",
+    // the demo Athlete has reported foot discomfort, so the reviewed caution
+    // line applies; a supportive "just run easy" line would contradict the
+    // decision card's yellow light
+    selectedToneVariantId: "CAUTION_A",
     emotionalContext: {
       adjustmentReasonCode: "RECENT_LOAD_ELEVATED",
       loadTrendDirection: "RISING",

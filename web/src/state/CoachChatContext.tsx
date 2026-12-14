@@ -12,6 +12,10 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, useS
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { CoachChatMessage } from "../data/apiClient.ts";
 import { apiCoachTransport } from "../data/coachChatTransport.ts";
+import { demoCoachTransport, type DemoCoachFacts } from "../data/coachChatTransport.demo.ts";
+import { resolveDisplayedTrainingLoad } from "../lib/trainingLoadDisplay.ts";
+import { shiftLocalDate } from "../lib/trainingLoad.ts";
+import { apiConfigured } from "../data/apiClient.ts";
 import type { Citation, CoachPhase, CoachProposal } from "../lib/coachConversation.ts";
 import type { CoachReportContext } from "../lib/coachChatSession.ts";
 import { createCoachSession } from "../lib/coachSession.ts";
@@ -67,8 +71,21 @@ const CoachChatContext = createContext<CoachChatValue | null>(null);
 export function CoachChatProvider({ children }: { children: ReactNode }) {
   const { auth } = useAuth();
   const { locale } = useLocale();
-  const { refetchTrainingPlan } = useWorkspace();
+  const { refetchTrainingPlan, allActivities, trainingLoad, today } = useWorkspace();
   const en = locale === "en";
+  // the offline coach quotes the same figures the Today screen shows
+  const demoFactsRef = useRef<DemoCoachFacts | null>(null);
+  demoFactsRef.current = useMemo<DemoCoachFacts>(() => {
+    const unit = resolveDisplayedTrainingLoad(allActivities, trainingLoad, today).trainingLoad.units[0];
+    const loadRatio = unit?.loadRatio ?? null;
+    const runs = allActivities.filter((a) => a.localTrainingDate > shiftLocalDate(today, -28) && a.localTrainingDate <= today);
+    return {
+      loadRatio, acute: unit?.acuteLoad, chronic: unit?.chronicLoad, unit: unit?.unit,
+      activityCount: runs.length,
+      recentActivityCount: runs.filter((a) => a.localTrainingDate > shiftLocalDate(today, -7)).length,
+      distanceKm: runs.reduce((sum, a) => sum + (a.distanceKm ?? 0), 0),
+    };
+  }, [allActivities, trainingLoad, today]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<CoachTab>("chat");
@@ -91,7 +108,13 @@ export function CoachChatProvider({ children }: { children: ReactNode }) {
   // hands it the signed-in user's transport and the current language.
   const token = auth?.accessToken ?? null;
   const transport = useMemo<CoachChatTransport | null>(
-    () => (token ? apiCoachTransport(token, refetchTrainingPlan) : null),
+    () =>
+      token
+        ? apiCoachTransport(token, refetchTrainingPlan)
+        : // the offline demo build answers from a labelled script rather than dead-ending
+          !apiConfigured
+          ? demoCoachTransport(() => enRef.current, () => demoFactsRef.current!)
+          : null,
     [token, refetchTrainingPlan],
   );
   const transportRef = useRef(transport);

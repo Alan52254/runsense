@@ -62,3 +62,23 @@
 
 .field-hint.is-example { font-style: italic; }
 .co-note-copy { color: var(--text); line-height: 1.75; }
+
+/* ---------------- today light per athlete (ticket 08) ---------------- */
+
+.co-today-bar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: var(--s-3); margin-top: var(--s-3);
+}
+.co-today-summary { display: grid; gap: 2px; margin: 0; font-size: var(--fs-14); color: var(--text-2); }
+.co-today-summary strong { font-size: var(--fs-16); color: var(--text); }
+
+.co-today { --light: var(--safety-green); display: grid; gap: 2px; min-width: 9em; }
+.co-today.is-yellow { --light: var(--warning); }
+.co-today.is-red { --light: var(--alert-red); }
+.co-today-advice {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: var(--fw-bold); color: var(--text);
+}
+.co-today-advice svg { flex: none; color: var(--light); }
+.co-today-why, .co-today-unseen { font-size: var(--fs-13); color: var(--text-2); }
+.co-today-unseen { font-style: normal; color: var(--text-muted); }

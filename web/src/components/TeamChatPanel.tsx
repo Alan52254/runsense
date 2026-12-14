@@ -162,8 +162,9 @@ function roomAvatarKind(r: ChatRoomWire): AvatarKind {
   return COACH_ROLES.has(r.my_role) ? "athlete" : "coach";
 }
 
-export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged, focusRoom }: {
+export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged, focusRoom, offline, embedded, switchRole }: {
   open: boolean; onClose: () => void; accessToken: string;
+  offline?: TeamChatTransport; embedded?: boolean; switchRole?: () => void;
   /** open on this room (e.g. from 團隊課表審核); `at` makes a repeat request count */
   focusRoom?: { roomId: string; at: number } | null;
   /** a plan was confirmed or revoked here: assignments changed */
@@ -171,7 +172,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const chat = useMemo(() => {
-    const transport = apiTeamChatTransport(accessToken);
+    const transport = offline ?? apiTeamChatTransport(accessToken);
     return {
       transport,
       room: createTeamChatRoom(transport, {
@@ -182,9 +183,9 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
         },
       }),
     };
-  }, [accessToken]);
+  }, [accessToken,offline]);
   const { transport } = chat;
-  const { rooms, roomId, messages, cards, isCoach, firstUnreadId, sending, drafting, error } =
+  const { rooms, roomId, messages, cards, personal, isCoach, firstUnreadId, sending, drafting, error } =
     useSyncExternalStore(chat.room.subscribe, chat.room.getState);
   const [input, setInput] = useState("");
   // phone layout only: the room list and the open room are separate screens
@@ -238,13 +239,12 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
   const aiOn = hasAssistantMention(input);
   const aiThinking = helperIsThinking(messages);
 
-  return (
-    <SlideOver open={open} onClose={onClose} size="xl" labelledBy={titleId} className="chat-slide-over">
+  const panel = (
       <div className="chat-panel" data-phone-view={phoneView}>
         <div className="chat-rooms">
           <div className="chat-rooms-head">
-            <h2 id={titleId}>聊天室</h2>
-            <button type="button" className="chat-icon-btn" onClick={onClose} aria-label="關閉"><Icon name="x" size={18} /></button>
+            <h2 id={titleId}>{offline?"示範對話":"聊天室"}</h2>
+            {!embedded && <button type="button" className="chat-icon-btn" onClick={onClose} aria-label="關閉"><Icon name="x" size={18} /></button>}
           </div>
           <div className="chat-room-list">
             {rooms.map((r) => (
@@ -278,9 +278,10 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
             {room && <ChatAvatar kind={roomAvatarKind(room)} name={room.title} size={40} />}
             <div className="chat-main-title">
               <strong>{room?.title ?? "聊天室"}</strong>
-              <span>{room?.kind === "team" ? "全隊都看得到" : "只有你們兩位看得到"}・輸入 @助手 可請助手{isCoach ? "整理課表" : "記錄身體回報"}</span>
+              <span>{offline ? (isCoach?"教練視角 · 本機暫存":"選手視角 · 本機暫存") : room?.kind === "team" ? "全隊都看得到" : "只有你們兩位看得到"}・輸入 @助手 可請助手{isCoach ? "整理課表" : "記錄身體回報"}</span>
             </div>
-            {isCoach && room?.kind === "direct" && (
+            {offline && room && <button type="button" className="chat-draft-btn demo-swap" onClick={switchRole}>{isCoach?"切換為選手":"切換為教練"}</button>}
+            {!offline && isCoach && room?.kind === "direct" && (
               <button type="button" className="chat-draft-btn" disabled={drafting} onClick={() => void draftWeek()}
                 aria-label="整合建議課表"
                 title="把負荷、傷痛、天氣、健康教練對話與課表分析整合成一週建議，確認前不會排給選手">
@@ -291,7 +292,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
             <button type="button" className="chat-icon-btn chat-phone-only chat-main-close" onClick={onClose} aria-label="關閉"><Icon name="x" size={18} /></button>
           </header>
           <div className="chat-messages" ref={scrollRef}>
-            {messages.length === 0 && (
+            {messages.length === 0 && !personal && (
               <div className="chat-empty">
                 {room && <ChatAvatar kind={roomAvatarKind(room)} name={room.title} size={64} />}
                 <strong>{room ? `跟${room.kind === "team" ? "全隊" : room.title}打聲招呼` : "選一個聊天室"}</strong>
@@ -332,6 +333,12 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
                 </div>
               );
             })}
+            {personal?.room===roomId && <article className="chat-card personal-answer" role="status">
+              <strong>僅你可見 · 未傳給教練</strong>
+              <p>{personal.question}</p>
+              <p className="chat-msg-text">{personal.answer}</p>
+              {personal.citations.map(c=><a key={c.title} href={c.source_url} rel="noreferrer" target="_blank">{c.title}</a>)}
+            </article>}
             {aiThinking && (
               <div className="chat-msg is-ai is-first is-last" role="status">
                 <ChatAvatar kind="ai" name="RunSense" size={32} />
@@ -345,7 +352,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
           {error && <div className="chat-error"><Notice tone="critical" icon="alert">{error}</Notice></div>}
           {aiOn && (
             <div className="chat-ai-disclosure">
-              @助手 會把這段對話送到雲端 AI 模型整理；名字會換成「教練／選手A」，不會傳送 Email 或帳號。
+              {offline ? (isCoach ? "本機示範 · 試試「@助手 明天輕鬆跑 30 分鐘」" : "本機示範 · 試試「@助手 今天膝蓋有點痠」") : !isCoach && room?.kind==="direct" ? "個人數據查詢只回覆給你，其他訊息會送至聊天室，並可能交由雲端助手處理。" : "訊息會送至聊天室，並可能交由雲端助手處理。"}
             </div>
           )}
           <div className="chat-input">
@@ -374,8 +381,8 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
           </div>
         </div>
       </div>
-    </SlideOver>
   );
+  return embedded ? panel : <SlideOver open={open} onClose={onClose} size="xl" labelledBy={titleId} className="chat-slide-over">{panel}</SlideOver>;
 }
 
 function MessageRow({ m, isCoach, first, last, onRetract, onRevoke }: {
@@ -791,7 +798,7 @@ function PlanCard({ card, transport, onChanged, onConfirmed, onError }: {
               if (e instanceof ApiError && e.code === "WEATHER_CHANGED") {
                 setWeatherChanges((e.detail?.changes as DraftWeatherChange[]) ?? []);
               } else {
-                onError(e instanceof ApiError ? e.message : "排入失敗");
+                onError(e instanceof Error ? e.message : "排入失敗");
                 if (e instanceof ApiError && e.code === "DRAFT_STALE") onChanged();
               }
             } finally { setBusy(false); }

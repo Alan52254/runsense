@@ -7,6 +7,7 @@ import type {
   WeatherWireResponse,
 } from "../data/apiClient.ts";
 import { applyPctToPace } from "./paceCalc.ts";
+import { deriveTodayVerdict, type TodayVerdict } from "./todayVerdict.ts";
 import type { RecommendationObject, TimeOfDayTemperatureEstimate, WeatherSnapshot, WorkoutSegment } from "./types.ts";
 
 type Locale = "zh-TW" | "en";
@@ -17,13 +18,17 @@ function hoursApart(a: number, b: number): number {
 }
 
 /** The time-of-day estimate closest to `hour` (0–24, fractional), measured
- *  around the clock so 23:30 is near 06:00 across midnight. */
-export function resolveTimeOfDaySlot<T extends Pick<TimeOfDayTemperatureEstimate, "hour">>(
+ *  around the clock so 23:30 is near 06:00 across midnight. A black-flag WBGT
+ *  slot is skipped while a safer one exists: the highlighted slot reads as the
+ *  one to run in, and that must never be the most dangerous time of day. */
+export function resolveTimeOfDaySlot<T extends Pick<TimeOfDayTemperatureEstimate, "hour" | "wbgtTier">>(
   slots: readonly T[],
   hour: number,
 ): T | null {
-  if (slots.length === 0) return null;
-  return slots.reduce((best, slot) => (hoursApart(slot.hour, hour) < hoursApart(best.hour, hour) ? slot : best));
+  const safer = slots.filter((slot) => slot.wbgtTier !== "EXTREME_BLACK_FLAG");
+  const pool = safer.length > 0 ? safer : slots;
+  if (pool.length === 0) return null;
+  return pool.reduce((best, slot) => (hoursApart(slot.hour, hour) < hoursApart(best.hour, hour) ? slot : best));
 }
 
 import { deriveAcwrZone, normalizeLoadWording, type AcwrZone } from "./acwr.ts";
@@ -122,6 +127,8 @@ export interface TodayViewModel {
     heroSlot: TimeOfDayTemperatureEstimate["label"] | null;
   };
   acwr: { ratio: number | null; zone: AcwrZone | null };
+  /** The decision card at the top of the screen. */
+  verdict: TodayVerdict;
 }
 
 const CITY_UNSET: Record<Locale, string> = { "zh-TW": "未設定城市", en: "City not set" };
@@ -135,6 +142,15 @@ function resolveWeather(input: TodayInput): WeatherSnapshot {
     temperatureC: live.temperature_c,
     humidityPct: live.humidity_pct,
     observedAtUtc: live.observed_at,
+    wbgt:
+      live.wbgt_c != null && live.wbgt_risk_tier
+        ? {
+            c: live.wbgt_c,
+            uncertaintyC: live.wbgt_uncertainty_c ?? null,
+            isEstimated: live.wbgt_is_estimated ?? true,
+            tier: live.wbgt_risk_tier,
+          }
+        : null,
     speedLossPct: live.speed_loss_pct,
     speedLossPctUnadjusted: live.speed_loss_pct_unadjusted,
     speedLossPctRelativeToNormal: live.speed_loss_pct_relative_to_normal,
@@ -145,6 +161,8 @@ function resolveWeather(input: TodayInput): WeatherSnapshot {
       hour: e.hour,
       temperatureC: e.temperature_c,
       speedLossPct: e.speed_loss_pct,
+      wbgtC: e.wbgt_c ?? null,
+      wbgtTier: e.wbgt_risk_tier ?? null,
     })),
   };
 }
@@ -300,6 +318,22 @@ export function deriveTodayViewModel(input: TodayInput, now: Date): TodayViewMod
   const sharedReason = rationales.length > 1 && rationales.every((r) => r === rationales[0]) ? rationales[0]! : null;
   const ranks = competitionRanks(candidates.map((c) => c.score));
   const topIsClear = ranks.length > 0 && ranks.filter((r) => r === 1).length === 1;
+  const acwrZone = deriveAcwrZone(input.loadRatio);
+  const verdict = deriveTodayVerdict(
+    {
+      triageUrgency: input.plan?.inputs.triage_urgency ?? null,
+      isRestDay,
+      acwrRatio: input.loadRatio,
+      acwrZone,
+      wbgt: weather.wbgt ?? null,
+      heatPct: activeSlot ? activeSlot.speedLossPct : speedLossPct,
+      offeredTypes: candidates.map((c) => c.workout_type),
+      topScore: active?.score ?? null,
+      abstained: input.plan?.abstained ?? false,
+      preVeto: input.plan?.pre_veto_top_pick ?? null,
+    },
+    locale,
+  );
 
   return {
     planStatus: isRestDay || paceSource !== "none" ? "READY" : "FALLBACK",
@@ -336,6 +370,7 @@ export function deriveTodayViewModel(input: TodayInput, now: Date): TodayViewMod
       heroPct: activeSlot ? activeSlot.speedLossPct : speedLossPct,
       heroSlot: activeSlot ? activeSlot.label : null,
     },
-    acwr: { ratio: input.loadRatio, zone: deriveAcwrZone(input.loadRatio) },
+    acwr: { ratio: input.loadRatio, zone: acwrZone },
+    verdict,
   };
 }

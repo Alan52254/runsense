@@ -17,8 +17,7 @@ import { apiConfigured } from "../../data/apiClient.ts";
 import { useLocale } from "../../state/LocaleContext.tsx";
 import type { WorkoutAssignmentSegment } from "../../lib/types.ts";
 import {
-  KIND_ADD_LABEL,
-  SEGMENT_KIND_ORDER,
+  SegmentPicker,
   SegmentEditorCard,
   newBuilderSegment,
 } from "../../components/workoutBuilder.tsx";
@@ -231,13 +230,7 @@ function NewAssignmentModal({
               ? "Add blocks in order — warm-up, interval, rest, jog, cool-down — then reorder or edit each one below."
               : "依順序新增段落（熱身、間歇、休息、慢跑、收操），可在下方調整順序與細節。"}
           </div>
-          <div className="segment-add-row" style={{ marginBottom: 12 }}>
-            {SEGMENT_KIND_ORDER.map((kind) => (
-              <Button key={kind} size="sm" onClick={() => addSegment(kind)}>
-                {en ? KIND_ADD_LABEL[kind].en : KIND_ADD_LABEL[kind].zh}
-              </Button>
-            ))}
-          </div>
+          <SegmentPicker locale={locale} onAdd={addSegment} />
 
           {segments.length > 0 && (
             <div className="stack-sm" style={{ marginBottom: 14 }}>

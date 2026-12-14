@@ -8,6 +8,7 @@ import { formatDuration, formatNumber, UNIT_SHORT } from "../../../lib/format.ts
 import type { TodaySlot } from "../../../lib/todayViewModel.ts";
 import type { Activity, InjuryReport } from "../../../lib/types.ts";
 import { paceShapeText, type TodayCopy } from "./todayCopy.ts";
+import { WBGT_TIER_NAME } from "../../../lib/todayVerdict.ts";
 import { Row } from "../../../components/Layout.tsx";
 
 type Locale = "zh-TW" | "en";
@@ -90,16 +91,22 @@ export function WeeklyMomentumPanel({
 }
 
 /** Morning / midday / evening temperature with the plan's climate-equivalent pace. */
-export function TimeOfDaySlots({ slots, active, c }: { slots: TodaySlot[]; active?: TodaySlot | null; c: TodayCopy }) {
+export function TimeOfDaySlots({ slots, active, c, locale = "zh-TW" }: { slots: TodaySlot[]; active?: TodaySlot | null; c: TodayCopy; locale?: Locale }) {
   return (
     <>
       {slots.map((slot) => {
         const pace = paceShapeText(slot.pace);
         return (
-          <div key={slot.label} className={`ath-slot${slot === active ? " is-active" : ""}`}>
+          <div key={slot.label} className={`ath-slot${slot === active ? " is-active" : ""}`} data-wbgt={slot.wbgtTier ?? undefined}>
             <div className="ath-slot-label">{slot.label === "morning" ? c.morning : slot.label === "midday" ? c.midday : c.evening}</div>
             <div className="ath-slot-temp tnum">{slot.temperatureC.toFixed(0)}°C</div>
             {pace && <div className="ath-slot-pace tnum">{pace}</div>}
+            {slot.wbgtC != null && slot.wbgtTier && (
+              <div className="ath-slot-wbgt tnum">
+                WBGT {slot.wbgtC.toFixed(1)}
+                <span>{WBGT_TIER_NAME[slot.wbgtTier][locale]}</span>
+              </div>
+            )}
           </div>
         );
       })}
@@ -113,9 +120,9 @@ export function SlotsPanel({ slots, active, c, locale }: { slots: TodaySlot[]; a
   return (
     <GlassPanel className="ath-panel" as="section" aria-labelledby="ath-slots-title">
       <h2 className="ath-panel-title" id="ath-slots-title">{en ? "Pace by time of day" : "時段配速"}</h2>
-      <p className="ath-panel-sub">{en ? "Climate-equivalent pace; highlighted is closest to your run" : "同等強度的氣候換算配速，亮框為最接近你出發的時段"}</p>
+      <p className="ath-panel-sub">{en ? "Climate-equivalent pace; highlighted is the nearest slot that is not a black flag" : "同等強度的氣候換算配速；亮框為離你出發最近、且不是黑旗的時段"}</p>
       <div className="ath-slots">
-        <TimeOfDaySlots slots={slots} active={active} c={c} />
+        <TimeOfDaySlots slots={slots} active={active} c={c} locale={locale} />
       </div>
     </GlassPanel>
   );
