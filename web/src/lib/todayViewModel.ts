@@ -327,7 +327,9 @@ export function deriveTodayViewModel(input: TodayInput, now: Date): TodayViewMod
   const acwrZone = deriveAcwrZone(input.loadRatio);
   const verdict = deriveTodayVerdict(
     {
-      triageUrgency: input.plan?.inputs.triage_urgency ?? null,
+      triageUrgency: weather.wbgt?.tier === "EXTREME_BLACK_FLAG" && input.plan && "body_urgency" in input.plan.inputs
+        ? input.plan.inputs.body_urgency ?? null
+        : input.plan?.inputs.triage_urgency ?? null,
       isRestDay,
       acwrRatio: input.loadRatio,
       acwrZone,

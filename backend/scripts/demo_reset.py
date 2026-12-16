@@ -508,7 +508,7 @@ def _seed_triage_persona_and_scenario_state(conn, *, tokyo_today: date) -> dict[
     ).scalar_one()
     coach_id = conn.execute(
         text("SELECT id FROM users WHERE email = :e"),
-        {"e": reset_competition_demo.TAIPEI},
+        {"e": reset_competition_demo.COACH},
     ).scalar_one()
 
     # Clear ONLY same-day Tokyo/Heat/Triage rehearsal rows (preserve historical Garmin records)
@@ -574,8 +574,8 @@ def _seed_triage_persona_and_scenario_state(conn, *, tokyo_today: date) -> dict[
     batch_id = conn.execute(
         text(
             """
-            INSERT INTO assignment_batches (team_id, coach_id, title, created_at)
-            VALUES (:team_id, :coach_id, '競賽展示今日原定課表', now())
+            INSERT INTO assignment_batches (team_id, created_by)
+            VALUES (:team_id, :coach_id)
             RETURNING id
             """
         ),
@@ -591,11 +591,11 @@ def _seed_triage_persona_and_scenario_state(conn, *, tokyo_today: date) -> dict[
             text(
                 """
                 INSERT INTO assigned_workouts (
-                    batch_id, team_id, athlete_id, coach_id, local_date,
-                    title, intensity_label, duration_minutes, tracked, status
+                    batch_id, team_id, athlete_id, local_date,
+                    title, intensity_label, duration_minutes, tracked, structure
                 ) VALUES (
-                    :batch_id, :team_id, :athlete_id, :coach_id, :local_date,
-                    :title, :intensity_label, :duration_minutes, true, 'ASSIGNED'
+                    :batch_id, :team_id, :athlete_id, :local_date,
+                    :title, :intensity_label, :duration_minutes, true, '[]'
                 )
                 """
             ),
@@ -603,7 +603,6 @@ def _seed_triage_persona_and_scenario_state(conn, *, tokyo_today: date) -> dict[
                 "batch_id": batch_id,
                 "team_id": team_id,
                 "athlete_id": target_id,
-                "coach_id": coach_id,
                 "local_date": target_date,
                 "title": title,
                 "intensity_label": intensity,

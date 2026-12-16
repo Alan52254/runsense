@@ -355,8 +355,21 @@ def _answer(req, conn, actor_provider, timezone_provider, clock):
         context = _coach_context(facts, coach_assigned, outcomes)
         envelope = _build_guidance_envelope(facts, context, question, injury_free_text)
         if not envelope.running_allowed:
+            # A stopped athlete may ask their coach to replace today's session.
+            # Preserve the immediate warning and never generate a running option.
+            replacement = None
+            if (coach_assigned and envelope.triage_urgency != "EMERGENCY"
+                    and re.search(r"今天|今日|today", question, re.I)
+                    and re.search(r"課表|替換|調課|plan|workout", question, re.I)
+                    and not re.search(r"明天|後天|tomorrow", question, re.I)):
+                planning, accepted = TrainingPlanService(conn, clock).consultation_inputs(tx, actor_id, today)
+                stopped = evaluate_scenario(resolve_scenario(planning, accepted))
+                if stopped.ranked_candidates and all(not c.running_allowed for c in stopped.ranked_candidates):
+                    replacement = _serialise_proposal(
+                        ProposalResult(CoachProposal(stopped), ProposalOutcome.PROPOSED), tx, actor_id)
             return CoachChatResponse(response=envelope.stop_running_banner(), running_allowed=False,
-                                     triage_urgency=envelope.triage_urgency, answer_source="RULES"), []
+                                     proposal=replacement, triage_urgency=envelope.triage_urgency,
+                                     answer_source="RULES"), []
         planning, accepted = TrainingPlanService(conn, clock).consultation_inputs(tx, actor_id, today)
 
     budget = intent.minutes(question)

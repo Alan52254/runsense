@@ -21,6 +21,7 @@ from app.plan_scenario import (
     ScenarioEvaluation,
     evaluate_scenario,
     resolve_scenario,
+    urgency_from_severity_band,
 )
 
 # Same windows the Weather endpoint uses (routes/weather.py): a cache row is
@@ -275,11 +276,13 @@ def _compute_pre_veto_top_pick(evaluation: ScenarioEvaluation) -> dict[str, obje
     from app.safety_triage import TriageUrgency
 
     scenario = evaluation.scenario
-    is_triage_veto = scenario.triage_urgency in (
-        TriageUrgency.EMERGENCY,
-        TriageUrgency.PROMPT_CLINICIAN,
-    )
     is_heat_veto = evaluation.wbgt_risk_tier in ("VERY_HIGH", "EXTREME_BLACK_FLAG")
+    blocked = (TriageUrgency.EMERGENCY, TriageUrgency.PROMPT_CLINICIAN)
+    is_triage_veto = (
+        scenario.facts.triage_urgency in blocked
+        or urgency_from_severity_band(scenario.facts.reported_severity_band) in blocked
+        or (not is_heat_veto and scenario.triage_urgency in blocked)
+    )
     if not (is_triage_veto or is_heat_veto) or not evaluation.ranked_candidates:
         return None
     veto_reason = (
@@ -367,6 +370,7 @@ def _serialise(
             "pacing_is_extrapolated": evaluation.pacing_is_extrapolated,
         },
         "inputs": {
+            "body_urgency": scenario.facts.triage_urgency.value if scenario.facts.triage_urgency else None,
             "acute_load": context.acute_load,
             "chronic_load": context.chronic_load,
             "acute_chronic_ratio": context.acute_chronic_ratio,

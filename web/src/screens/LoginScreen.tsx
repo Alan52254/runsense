@@ -190,7 +190,7 @@ export function LoginScreen() {
                 <Icon name="runner" size={13} />
                 <span>{t("athleteAccounts")}</span>
               </div>
-              {DEMO_CREDENTIALS.filter((p) => p.role === "athlete").map((persona) => (
+              {DEMO_CREDENTIALS.filter((p) => p.role === "athlete" && (!p.requiresBackend || backend === "up")).map((persona) => (
                 <button
                   type="button"
                   key={persona.email}

@@ -29,12 +29,12 @@ export function coachPrivacyNote(privacy: CoachPrivacy, en: boolean): { badge: s
     case "local":
       return en
         ? {
-            badge: "On-device model",
-            note: `Answered by ${privacy.model ?? "a local model"} on this machine; nothing is sent to a cloud service.`,
+            badge: "Local model",
+            note: `${privacy.model ? "Local model: " + privacy.model : "Local mode"}. Rules and tools answer training questions directly.`,
           }
         : {
-            badge: "本機模型・不出網",
-            note: `由本機的 ${privacy.model ?? "地端模型"} 回答，對話與訓練資料不會送往雲端服務。`,
+            badge: "本機推論",
+            note: `${privacy.model ? "本機模型為 " + privacy.model : "本機模式"}。訓練數據與限制由規則和工具直接回答。`,
           };
     case "cloud":
       return en

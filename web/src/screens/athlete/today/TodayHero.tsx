@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Badge, Button, InfoTip, Segmented } from "../../../components/ui.tsx";
+import { Button, InfoTip, Segmented } from "../../../components/ui.tsx";
 import { TiltCard } from "../../../components/motion.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { estimateWorkoutTotals, formatEstimatedKmLabel } from "../../../lib/paceCalc.ts";
@@ -62,20 +62,7 @@ function CoachHeroBody({ assignments, c, locale, onUseSystem }: {
 }
 
 function RestHeroBody({ locale }: { locale: Locale }) {
-  const en = locale === "en";
-  return (
-    <div className="ath-hero-rest tilt-layer">
-      <Badge tone="good" dot>{en ? "Active Recovery / Rest" : "建議模式：完全休息與主動恢復"}</Badge>
-      <h2 className="ath-hero-title">
-        {en ? "Take a rest day to allow muscle and tendon recovery" : "今日不排定跑步訓練，讓肌肉組織與結締組織充份修復"}
-      </h2>
-      <p>
-        {en
-          ? "Based on your recent acute-to-chronic training load (ACWR) and physical feedback, your body requires restorative rest today. Recommended activities: 15-min light foam rolling, mobility stretching, hydration, and quality sleep."
-          : "依據你的 ACWR 負荷比與身體回報，今日建議以完全休息為主。建議進行 15 分鐘筋膜滾筒放鬆、輕度伸展，並維持充足水分與睡眠，為下一次高品質訓練做好準備。"}
-      </p>
-    </div>
-  );
+  return <h2 className="ath-hero-title">{locale === "en" ? "No run scheduled" : "今天不安排跑步"}</h2>;
 }
 
 /** The plan's pace cell. A pace from the server's per-type rule (not yet the
@@ -132,7 +119,7 @@ function AcwrZoneGauge({ ratio, zone, locale }: { ratio: number | null; zone: st
           {acwrChipText(ratio, locale)}
         </span>
         <span className="ath-acwr-gauge-scale tnum">
-          {en ? "Optimal 0.8–1.3" : "甜蜜區 0.8–1.3"}
+          {en ? "Reference 0.8–1.3" : "參考區間 0.8–1.3"}
         </span>
       </div>
       <div className="ath-acwr-track" role="img" aria-label={acwrChipText(ratio, locale)}>
@@ -177,10 +164,11 @@ export function TodayHero({
   const en = locale === "en";
   const coach = trainingSource === "coach";
   const { ratio, zone } = vm.acwr;
+  const paused = vm.verdict.level === "stop" || vm.isRestDay;
 
   return (
     <TiltCard className="ath-hero">
-      {!vm.isRestDay && (
+      {!paused && (
         <RoutePreview
           seedId={vm.activeCandidateId ?? vm.workout.title}
           structure={vm.workout.segments}
@@ -209,7 +197,7 @@ export function TodayHero({
 
       {coach ? (
         <CoachHeroBody assignments={todaysAssignments} c={c} locale={locale} onUseSystem={() => onTrainingSource("system")} />
-      ) : vm.isRestDay ? (
+      ) : paused ? (
         <RestHeroBody locale={locale} />
       ) : (
         <SystemHeroBody vm={vm} c={c} locale={locale} />
@@ -217,10 +205,10 @@ export function TodayHero({
 
       <div className="ath-hero-chips tilt-layer">
         {coach
-          ? coachPaceLossPct !== 0 && (
+          ? !paused && coachPaceLossPct !== 0 && (
               <ClimatePill label={`${climateMomentLabel(null, locale)} ${c.weatherAdjustedPace}`} pace={null} extra={paceShiftText(coachPaceLossPct, locale)} />
             )
-          : !vm.isRestDay && (
+          : !paused && (
               <ClimatePill
                 label={`${climateMomentLabel(vm.climate.heroSlot, locale)} ${c.weatherAdjustedPace}`}
                 pace={paceShapeText(vm.climate.heroPace)}
@@ -234,18 +222,11 @@ export function TodayHero({
       </div>
 
       <div className="ath-hero-actions tilt-layer">
-        <Link className="ath-cta" to="/app/run">
+        {!paused && <Link className="ath-cta" to="/app/run">
           <Icon name="runner" size={18} />
           {c.liveRun}
-        </Link>
-        <Link className="btn btn-secondary" to="/app/log">
-          <Icon name="shoe" size={17} />
-          {c.log}
-        </Link>
-        <Link className="btn btn-secondary" to="/app/body">
-          <Icon name="body-status" size={17} />
-          {en ? "Body report" : "身體回報"}
-        </Link>
+        </Link>}
+        {paused && coach && <p>{en ? "Original plan shown for reference. Ask your coach to review it." : "以上是原訂課表，請與教練確認調整。"}</p>}
         {onOpenFeedback && (
           <button type="button" className="btn btn-secondary" onClick={onOpenFeedback}>
             <Icon name="coach-note" size={17} />
@@ -254,7 +235,7 @@ export function TodayHero({
         )}
       </div>
 
-      <p className="ath-hero-foot tilt-layer">{todayHasRecord ? c.recorded : c.missing}</p>
+      <p className="ath-hero-foot tilt-layer">{todayHasRecord ? c.recorded : paused ? "" : c.missing}</p>
     </TiltCard>
   );
 }

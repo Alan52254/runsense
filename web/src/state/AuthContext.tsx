@@ -53,6 +53,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export interface DemoCredential {
+  requiresBackend?: boolean;
   email: string;
   password: string;
   label: string;
@@ -95,6 +96,16 @@ export const DEMO_CREDENTIALS: DemoCredential[] = [
     role: "athlete",
     timezone: "Europe/London",
     city: "London",
+  },
+  {
+    email: "runner.heat@runsense.demo", password: "HeatDemo!2026",
+    label: "濕熱情境", name: "臺北濕熱高風險選手", role: "athlete",
+    timezone: "Asia/Taipei", city: "Taipei", requiresBackend: true,
+  },
+  {
+    email: "runner.triage@runsense.demo", password: "TriageDemo!2026",
+    label: "安全分流", name: "臺中醫療停跑情境跑者", role: "athlete",
+    timezone: "Asia/Taipei", city: "Taichung", requiresBackend: true,
   },
 ];
 
@@ -198,7 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return true;
       }
 
-      if (!known || known.password !== password) {
+      if (!known || known.requiresBackend || known.password !== password) {
         setLoginError(t("loginInvalid"));
         return false;
       }

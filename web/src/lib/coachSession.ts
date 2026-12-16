@@ -10,7 +10,7 @@
  *  drives it with an in-memory transport and the app with the API one.
  */
 
-import type { CoachChatMessage, CoachStreamEvent } from "../data/apiClient.ts";
+import type { CoachEvidence, CoachChatMessage, CoachStreamEvent } from "../data/apiClient.ts";
 import { IDLE, coachPhaseReducer, isBusy, visibleText } from "./coachConversation.ts";
 import type { CoachEvent, CoachPhase, CoachProposal } from "./coachConversation.ts";
 import { appendOnce, reportContextMessage } from "./coachChatSession.ts";
@@ -19,6 +19,7 @@ import { toProposal, toThinkingStep } from "./coachWire.ts";
 
 /** What the conversation needs from the server. One per signed-in user;
  *  no transport means nobody is signed in. */
+export interface InjuryInput { bodyPart: string; severityBand: string }
 export interface CoachChatTransport {
   /** Streams the answer to `history`; resolves once the stream ends, rejects
    *  when it drops. `onComplete` fires when the server says it is done. */
@@ -26,6 +27,7 @@ export interface CoachChatTransport {
     history: CoachChatMessage[],
     onEvent: (event: CoachStreamEvent) => void,
     onComplete: () => void,
+    injury?: InjuryInput,
   ): Promise<void>;
   acceptProposal(proposalId: string): Promise<{ applied: boolean; reason?: string | null }>;
   dismissProposal(proposalId: string): Promise<unknown>;
@@ -37,6 +39,7 @@ export interface CoachChatTransport {
 export interface CoachSessionState {
   messages: CoachChatMessage[];
   phase: CoachPhase;
+  evidence: Record<number, CoachEvidence>;
 }
 
 export interface CoachSession {
@@ -44,7 +47,7 @@ export interface CoachSession {
   subscribe(listener: () => void): () => void;
   /** Null when ignored (empty, or the coach is still answering); otherwise
    *  settles once the answer has arrived or failed. */
-  send(text: string): Promise<void> | null;
+  send(text: string, injury?: InjuryInput): Promise<void> | null;
   /** Asks the unanswered question again, after a failure. Null when there is
    *  nothing to retry or an answer is already on its way; it shares `send`'s
    *  guard, so a double tap cannot send twice. */
@@ -64,7 +67,8 @@ export function createCoachSession(options: {
   english: () => boolean;
   welcome: CoachChatMessage[];
 }): CoachSession {
-  let state: CoachSessionState = { messages: options.welcome, phase: IDLE };
+  let state: CoachSessionState = { messages: options.welcome, phase: IDLE, evidence: {} };
+  let lastInjury: InjuryInput | undefined;
   let sending = false;
   const listeners = new Set<() => void>();
 
@@ -85,7 +89,12 @@ export function createCoachSession(options: {
       await transport.streamMessage(
         history,
         (event) => {
-          if (event.kind === "delta") {
+          if (event.kind === "agent_trace" || event.kind === "media_asset") {
+            // UI-only information belongs to this answer, never to LLM history.
+            const index = history.length;
+            const update = event.kind === "agent_trace" ? { trace: event.trace } : { media: event.media };
+            set({ evidence: { ...state.evidence, [index]: { ...state.evidence[index], ...update } } });
+          } else if (event.kind === "delta") {
             sawText = true;
             dispatch({ type: "DELTA", delta: event.delta });
           } else if (event.kind === "step") {
@@ -97,6 +106,7 @@ export function createCoachSession(options: {
           }
         },
         () => dispatch({ type: "SETTLED" }),
+        lastInjury,
       );
       if (!sawText) dispatch({ type: "FAILED", text: unavailableText });
     } catch {
@@ -118,7 +128,7 @@ export function createCoachSession(options: {
       return () => listeners.delete(listener);
     },
 
-    send(rawText) {
+    send(rawText, injury) {
       const text = rawText.trim();
       if (!text || isBusy(state.phase) || sending) return null;
       sending = true;
@@ -131,6 +141,7 @@ export function createCoachSession(options: {
         : state.messages;
       const history: CoachChatMessage[] = [...transcript, { role: "user", content: text }];
 
+      lastInjury = injury;
       set({ messages: history });
       dispatch({ type: "ASKED" });
 
@@ -144,6 +155,7 @@ export function createCoachSession(options: {
       if (state.phase.kind !== "failed" || last?.role !== "user" || isBusy(state.phase) || sending) return null;
       sending = true;
       dispatch({ type: "ASKED" });
+      set({ evidence: { ...state.evidence, [state.messages.length]: {} } });
       // the question is already in the transcript: send the same history again
       return stream(state.messages, unavailableText()).finally(() => {
         sending = false;

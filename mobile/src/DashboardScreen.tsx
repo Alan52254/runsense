@@ -124,7 +124,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           <Text style={{ fontSize: 26 }}>🏃‍♂️</Text>
           <View style={{ flex: 1 }}>
             <Text style={styles.coachBannerTitle}>AI 運動生理與健康教練</Text>
-            <Text style={styles.coachBannerSub}>Groq 120B × 運動醫學 Graph RAG 實證對話</Text>
+            <Text style={styles.coachBannerSub}>詢問課表、天氣或身體狀況</Text>
           </View>
         </View>
         <View style={styles.coachBannerBtn}>
