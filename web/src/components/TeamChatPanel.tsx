@@ -1,3 +1,4 @@
+import { parseTrainingPace } from "../lib/trainingPace.ts";
 import type { CSSProperties } from "react";
 /* Team chat side panel: the team room, one-to-one rooms, and the @AI
  * helper's confirmation cards (visible to their owner only).
@@ -470,6 +471,7 @@ function SuggestionCard({ m, isCoach, planOpen, onSchedule, onDecline }: {
   const c = m.payload.candidate;
   if (!c || !m.payload.date) return null;
   const runs = c.running_allowed && c.duration_minutes > 0;
+  const replacing = !runs && Boolean(m.payload.coach_assigned?.length);
   const [, month, day] = m.payload.date.split("-").map(Number);
   const decision = m.payload.revoked
     ? { text: "教練排入後已撤銷", tone: "neutral" as Tone }
@@ -494,7 +496,7 @@ function SuggestionCard({ m, isCoach, planOpen, onSchedule, onDecline }: {
       {m.payload.decision === "declined" && m.payload.reason && (
         <Text variant="caption" as="div">教練的理由：{m.payload.reason}</Text>
       )}
-      {m.payload.decision ? null : isCoach ? (
+      {m.payload.decision || m.payload.revoked ? null : isCoach ? (
         declining ? (
           <div className="chat-msg-actions">
             <input className="input" value={reason} maxLength={300} autoFocus
@@ -506,11 +508,11 @@ function SuggestionCard({ m, isCoach, planOpen, onSchedule, onDecline }: {
           </div>
         ) : (
           <div className="chat-msg-actions">
-            {runs && !planOpen && <Button size="sm" variant="primary" onClick={onSchedule}>依此排課</Button>}
+            {(runs || replacing) && !planOpen && <Button size="sm" variant="primary" onClick={onSchedule}>{replacing ? "改為休息日" : "依此排課"}</Button>}
             <Button size="sm" variant="ghost" onClick={() => setDeclining(true)}>婉拒</Button>
             <span className="field-hint">
               {planOpen ? "已建立排課確認卡，請在下方確認。"
-                : runs ? "依此排課會先產生確認卡，確認後才會排入"
+                : replacing ? "先預覽替代課表，確認後才會取代原課表。" : runs ? "依此排課會先產生確認卡，確認後才會排入"
                   : "這是休息建議；要調整這天的課表，可以直接 @助手 排課。"}
             </span>
           </div>
@@ -1072,8 +1074,8 @@ function TargetInput({ block, onChange }: { block: PlanBlockWire; onChange: (pac
   const commit = () => {
     const t = text.trim();
     if (!t) return onChange(null);
-    const m = t.match(/^(d{1,2}):(d{2})$/);
-    if (m) return onChange(Number(m[1]) * 60 + Number(m[2]));
+    const pace = parseTrainingPace(t);
+    if (pace !== null) return onChange(pace);
     const n = Number(t);
     if (Number.isFinite(n) && n > 0 && perRep) return onChange(Math.round((n / block.distance_m!) * 1000 * 10) / 10);
     setText(shown);

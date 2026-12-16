@@ -576,8 +576,16 @@ def revalidate(old: dict[str, Any], new: dict[str, Any], plan_days: list[dict[st
         if day.get("removed") or not day.get("suggested") or not day.get("items"):
             continue
         item = day["items"][0]
-        block = ((item.get("variants") or {}).get("all") or [None])[0]
         was, now = old.get("weather", {}).get(day["date"]), new.get("weather", {}).get(day["date"])
+        if item.get("type") == "run" and now is not None:
+            wbgt_now = _best_wbgt_c(now)
+            if wbgt_now is not None and wbgt_now >= 30.0:
+                blocking.append({
+                    "kind": "heat",
+                    "text": f"{_md_iso(day['date'])} 預報濕熱風險達黑旗停跑線（WBGT {wbgt_now:.1f}°C），請重新產生草案",
+                })
+                continue
+        block = ((item.get("variants") or {}).get("all") or [None])[0]
         if not block or not block.get("target_s_per_km") or not was or not now:
             continue
         loss_was, loss_now = _best_loss(was), _best_loss(now)
@@ -594,6 +602,22 @@ def revalidate(old: dict[str, Any], new: dict[str, Any], plan_days: list[dict[st
                                 "speed_loss_pct": loss_now, "fetched_at": now.get("fetched_at"),
                                 "source": now.get("source")}})
     return {"blocking": blocking, "weather": weather}
+
+
+def _best_wbgt_c(day_weather_dict: dict[str, Any]) -> float | None:
+    """Compute the coolest non-midday window WBGT when humidity is present."""
+    from app.heat_stress import estimate_wbgt
+
+    vals: list[float] = []
+    for w in day_weather_dict.get("windows", ()):
+        if w.get("key") == "midday":
+            continue
+        temp_c = w.get("temperature_c")
+        rh_pct = w.get("humidity_pct")
+        if temp_c is None or rh_pct is None:
+            continue
+        vals.append(estimate_wbgt(float(temp_c), float(rh_pct)).wbgt_c)
+    return min(vals) if vals else None
 
 
 def _md_iso(iso: str) -> str:

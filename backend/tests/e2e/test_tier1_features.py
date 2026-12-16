@@ -1195,17 +1195,17 @@ def test_t1_f7_01_react_coach_executes_multi_step_tools_and_preserves_contract()
 
     def _scripted_llm(msgs: list[dict[str, str]], enriched_ctx: dict[str, object]) -> tuple[str, str]:
         captured_ctx.update(enriched_ctx)
-        return ("綜合 ACWR 1.07、氣溫 33°C 與恢復指標，建議今日 20 分鐘恢復跑。", "MODEL")
+        return ("綜合 ACWR 1.07、氣溫 24°C 與恢復指標，建議今日 20 分鐘恢復跑。", "MODEL")
 
     outcome = run_unified_react_coach(
-        question="氣溫 33 度，看我的 Garmin HRV 睡眠恢復、熱天配速和今天課表建議",
+        question="氣溫 24 度，看我的 Garmin HRV 睡眠恢復、熱天配速和今天課表建議",
         surface_profile="private_guidance",
         context={
             "acute_load": 320.0,
             "chronic_load": 300.0,
             "load_ratio": 1.07,
             "observation_days": 28,
-            "temperature": 33.0,
+            "temperature": 24.0,
             "humidity": 75.0,
             "climate_reference_c": 25.0,
             "sex": "female",
@@ -1243,10 +1243,10 @@ def test_t1_f7_01_react_coach_executes_multi_step_tools_and_preserves_contract()
     ]
     assert "1.07" in outcome.trace[0].observation
     assert "54" in outcome.trace[1].observation
-    assert "El Helou" in outcome.trace[2].observation
-    assert "RECOVERY_RUN" in outcome.trace[3].observation
+    assert "WBGT" in outcome.trace[2].observation
+    assert "恢復跑 20 分鐘" in outcome.trace[3].observation
     assert "react_observations" in captured_ctx
-    assert "33" in str(captured_ctx["react_observations"])
+    assert "24" in str(captured_ctx["react_observations"])
 
 
 @requires_db
@@ -1277,8 +1277,11 @@ def test_t1_f7_02_guidance_chat_stream_emits_steps_deltas_proposal_and_done(
         "REVIEWED_GUIDANCE",
         "CONSIDERED_OPTIONS",
     ]
-    assert "".join(e["delta"] for e in events if "delta" in e) == "今天可以先進行 30 分鐘輕鬆跑。"
-    assert any("proposal" in e for e in events)
+    reply = "".join(e["delta"] for e in events if "delta" in e)
+    proposal = next(e["proposal"] for e in events if "proposal" in e)
+    assert "30 分鐘" in reply and "30 分鐘輕鬆跑" not in reply
+    assert proposal["facts"]["available_minutes"] == 30
+    assert proposal["candidates"] and all(c["duration_minutes"] <= 30 for c in proposal["candidates"])
 
 
 @requires_db
@@ -1357,7 +1360,7 @@ def test_t1_f7_05_healthz_providers_unauthenticated_no_credentials(
 def test_t1_f7_06_guidance_chat_http_react_endpoint_db(
     admin_engine, make_e2e_db_client, scripted_coach_provider
 ) -> None:
-    """R3 / M5 Contract: POST /guidance/chat exercises real route + ReAct loop via external CoachProvider."""
+    """R3 / M5 Contract: A time constraint must use the bounded plan even with a configured provider."""
     athlete_id = seed_user(admin_engine, city="Taipei", sex="female")
     scripted_coach_provider(
         answer_text="今天只有 30 分鐘，建議進行恢復跑。",
@@ -1374,7 +1377,8 @@ def test_t1_f7_06_guidance_chat_http_react_endpoint_db(
     )
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["answer_source"] == "MODEL"
+    assert body["answer_source"] == "RULES"
+    assert "30 分鐘" in body["response"]
     assert body["triage_urgency"] is None
     assert body["running_allowed"] is True
     assert len(body["agent_trace"]) >= 2
@@ -1830,3 +1834,18 @@ def test_t1_f9_05_react_coach_invokes_multimedia_tool_when_requested(
         assert mp4_outcome.media_asset["mime_type"] == "image/svg+xml"
     assert "REST_AND_SEEK_CARE" in mp4_outcome.reply_text
     assert "不得推薦跑步課表" in mp4_outcome.reply_text
+
+
+def test_hot_weather_stops_model_before_generation() -> None:
+    from app.react_coach import run_unified_react_coach
+
+    def unexpected_generation(*args):
+        raise AssertionError("Heat veto must precede model inference")
+
+    result = run_unified_react_coach(
+        question="氣溫 33 度，今天課表怎麼安排？",
+        context={"temperature": 33.0, "humidity": 75.0},
+        llm_complete_fn=unexpected_generation,
+    )
+    assert not result.running_allowed
+    assert "黑旗" in result.reply_text

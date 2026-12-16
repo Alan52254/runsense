@@ -1657,3 +1657,8 @@ ol.md-list li::before {
 .cc-proposal {
   max-width: none;
 }
+
+.cc-source-checks { margin-top: 10px; font-size: .875rem; overflow-wrap: anywhere; }
+.cc-source-checks summary { cursor: pointer; padding-block: 10px; }
+.cc-source-checks > div { margin-block: 10px; }
+.cc-source-checks > div > div { white-space: pre-wrap; }

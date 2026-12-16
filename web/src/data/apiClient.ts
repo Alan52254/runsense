@@ -836,6 +836,7 @@ export interface TrainingPlanInputsWire {
   observation_days: number;
   temperature_c: number | null;
   weather_state: "LIVE" | "CACHED" | "STALE" | "UNAVAILABLE";
+  body_urgency?: "EMERGENCY" | "PROMPT_CLINICIAN" | "SELF_CARE_NEXT_STEP" | null;
   triage_urgency: "EMERGENCY" | "PROMPT_CLINICIAN" | "SELF_CARE_NEXT_STEP" | null;
 }
 
@@ -872,13 +873,12 @@ export interface TrainingPlanWireResponse {
     wbgt_speed_loss_pct?: number | null;
     pace_model?: string;
   };
-  /** Proposed to Antigravity (HANDOFF, 2026-12-14), not served yet: the
-   *  model's first choice before the safety rules, so the screen can say
-   *  plainly when a rule overrode it. When absent, the screen works out
-   *  what the rules removed from the candidates that came back. */
+  /** Counterfactual comparison only. Never schedule this pick. */
   pre_veto_top_pick?: {
     candidate_id: string | null;
     workout_type: string | null;
+    duration_minutes?: number | null;
+    distance_km?: number | null;
     overridden_by_rule: boolean;
     override_reason: string | null;
   } | null;
@@ -1056,7 +1056,12 @@ export async function chatWithCoach(
 }
 
 /** One thing the server reported while working on an answer. */
+export interface CoachTraceItem { step: number; action: string; observation: string }
+export interface CoachMedia { asset_id: string; media_format: "png" | "svg" | "mp4"; download_url: string }
+export interface CoachEvidence { trace?: CoachTraceItem[]; media?: CoachMedia }
 export type CoachStreamEvent =
+  | { kind: "agent_trace"; trace: CoachTraceItem[] }
+  | { kind: "media_asset"; media: CoachMedia }
   | { kind: "step"; step: Record<string, unknown> }
   | { kind: "delta"; delta: string }
   | { kind: "proposal"; proposal: Record<string, unknown> };
@@ -1115,6 +1120,17 @@ export async function streamChatWithCoach(
           onEvent({ kind: "delta", delta: parsed.delta });
         } else if (typeof parsed.step === "string") {
           onEvent({ kind: "step", step: parsed });
+        } else if (Array.isArray(parsed.agent_trace)) {
+          const trace = parsed.agent_trace.filter(item => item && Number.isInteger(item.step)
+            && typeof item.action === "string" && typeof item.observation === "string");
+          if (trace.length) onEvent({ kind: "agent_trace", trace });
+        } else if (parsed.media_asset) {
+          const media = parsed.media_asset as CoachMedia;
+          if (typeof media.asset_id === "string" && /^[a-zA-Z0-9_-]+$/.test(media.asset_id)
+            && ["png", "svg", "mp4"].includes(media.media_format)
+            && media.download_url === "/guidance/media/" + media.asset_id) {
+            onEvent({ kind: "media_asset", media });
+          }
         } else if (parsed.proposal && typeof parsed.proposal === "object") {
           onEvent({ kind: "proposal", proposal: parsed.proposal as Record<string, unknown> });
         }

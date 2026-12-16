@@ -11,8 +11,8 @@ import type { CoachChatTransport } from "../lib/coachSession.ts";
 
 export function apiCoachTransport(accessToken: string, refreshPlan: () => Promise<void>): CoachChatTransport {
   return {
-    streamMessage: (history, onEvent, onComplete) =>
-      streamChatWithCoach(accessToken, history, onEvent, onComplete),
+    streamMessage: (history, onEvent, onComplete, injury) =>
+      streamChatWithCoach(accessToken, history, onEvent, onComplete, injury?.bodyPart, injury?.severityBand),
     acceptProposal: (proposalId) => acceptCoachProposal(accessToken, proposalId),
     dismissProposal: (proposalId) => dismissCoachProposal(accessToken, proposalId),
     shareProposal: (proposalId) => shareCoachProposal(accessToken, proposalId),

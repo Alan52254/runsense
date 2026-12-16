@@ -37,6 +37,7 @@ export interface InjuryForm {
 }
 
 interface CoachChatValue {
+  evidence: Record<number, import("../data/apiClient.ts").CoachEvidence>;
   messages: CoachChatMessage[];
   phase: CoachPhase;
   input: string;
@@ -135,11 +136,11 @@ export function CoachChatProvider({ children }: { children: ReactNode }) {
       ],
     }),
   );
-  const { messages, phase } = useSyncExternalStore(session.subscribe, session.getState);
+  const { messages, phase, evidence } = useSyncExternalStore(session.subscribe, session.getState);
 
   const send = useCallback(
-    async (textToSend?: string) => {
-      const asked = session.send(textToSend ?? input);
+    async (textToSend?: string, report?: import("../lib/coachSession.ts").InjuryInput) => {
+      const asked = session.send(textToSend ?? input, report);
       if (!asked) return;
       setInput("");
       setActiveTab("chat");
@@ -162,7 +163,8 @@ export function CoachChatProvider({ children }: { children: ReactNode }) {
     }${injury.chestPain ? "（注意：運動中胸悶或呼吸困難）" : ""}${
       injury.note ? ` 自述症狀：${injury.note}` : ""
     }。請評估我是否還能繼續跑步，並給我處置建議。`;
-    void send(prompt);
+    const severityBand = injury.severity.match(/Mild|Moderate|Severe/i)?.[0].toUpperCase();
+    void send(prompt, severityBand ? { bodyPart: injury.bodyPart, severityBand } : undefined);
   }, [injury, send]);
 
   const openCitation = useCallback((citation: Citation) => {
@@ -196,6 +198,7 @@ export function CoachChatProvider({ children }: { children: ReactNode }) {
     () => ({
       messages,
       phase,
+      evidence,
       input,
       setInput,
       activeTab,
@@ -218,6 +221,7 @@ export function CoachChatProvider({ children }: { children: ReactNode }) {
     [
       messages,
       phase,
+      evidence,
       input,
       activeTab,
       guidanceFocus,

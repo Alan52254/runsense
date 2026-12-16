@@ -208,3 +208,32 @@ test("a send then a retry racing in the same tick sends once", async () => {
   await asked;
   assert.equal(transport.sent.length, 1);
 });
+
+test("report fields survive retry and evidence stays with its answer outside history", async () => {
+  const transport = inMemoryCoachTransport({});
+  const report = { bodyPart: "膝蓋", severityBand: "MODERATE" };
+  let attempt = 0;
+  transport.streamMessage = async (history, emit, done, injury) => {
+    attempt++;
+    if (attempt < 3) assert.deepEqual(injury, report);
+    else assert.equal(injury, undefined);
+    if (attempt === 1) throw new Error("offline");
+    if (attempt === 2) {
+      emit({ kind: "agent_trace", trace: [{ step: 1, action: "retrieve_evidence", observation: "private trace" }] });
+      emit({ kind: "media_asset", media: { asset_id: "guide", download_url: "/guidance/media/guide", media_format: "png" } });
+    }
+    assert.doesNotMatch(JSON.stringify(history), /private trace|download_url/);
+    emit({ kind: "delta", delta: "reply" });
+    done();
+  };
+  const coach = session(transport);
+  await coach.send("身體回報", report);
+  await coach.retry();
+  await coach.send("天氣");
+  assert.equal(attempt, 3);
+  const { evidence, phase } = coach.getState();
+  assert.equal(phase.kind, "answered");
+  assert.equal(evidence[2].media?.asset_id, "guide");
+  assert.equal(evidence[2].trace?.[0].action, "retrieve_evidence");
+  assert.equal(evidence[4], undefined);
+});

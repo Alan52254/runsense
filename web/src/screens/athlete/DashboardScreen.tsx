@@ -189,8 +189,11 @@ export function DashboardScreen() {
             todayHasRecord={todayHasRecord}
           />
 
+          {auth?.accessToken && <button className="btn btn-secondary" type="button" onClick={() => setEnvOpen(true)}>
+            {locale === "en" ? "Compare time and weather" : "試算時間與天氣"}
+          </button>}
           {/* Layer 2: the workout structure rail */}
-          {coachSource
+          {vm.verdict.level === "stop" ? null : coachSource
             ? todaysAssignments.map((assignment) => (
                 <CoachSessionStructure
                   key={assignment.id}

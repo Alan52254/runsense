@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Card, Badge, Button, Notice } from "./ui.tsx";
 import { evaluateTrainingPlan } from "../data/apiClient.ts";
 import type { TrainingPlanWireResponse } from "../data/apiClient.ts";
+import { useWorkspace } from "../state/WorkspaceContext.tsx";
 import { useAuth } from "../state/AuthContext.tsx";
 import { useLocale } from "../state/LocaleContext.tsx";
 import { conditionsCostLabel, personalisationLabel, planTypeLabel } from "../lib/planLabels.ts";
@@ -37,6 +38,8 @@ export function ConditionsExplorer({
   );
   const startingHumidity = clamp(actualHumidityPct ?? 70, HUMIDITY_MIN, HUMIDITY_MAX);
 
+  const { myAssignedWorkouts, liveTrainingPlan } = useWorkspace();
+  const [minutes, setMinutes] = useState<number | undefined>();
   const [temperature, setTemperature] = useState(startingTemperature);
   const [humidity, setHumidity] = useState(startingHumidity);
   const [exploring, setExploring] = useState(false);
@@ -51,10 +54,12 @@ export function ConditionsExplorer({
 
     const seq = ++requestSeq.current;
     const token = auth.accessToken;
+    setResult(null);
     setStatus("working");
 
     const timer = window.setTimeout(() => {
       evaluateTrainingPlan(token, {
+        available_minutes: minutes,
         temperature_c: temperature,
         humidity_pct: humidity,
         label: en ? "Stated conditions" : "指定條件",
@@ -70,19 +75,24 @@ export function ConditionsExplorer({
         });
     }, 250);
 
-    return () => window.clearTimeout(timer);
-  }, [exploring, temperature, humidity, auth?.accessToken, en]);
+    return () => { requestSeq.current++; window.clearTimeout(timer); };
+  }, [exploring, minutes, temperature, humidity, auth?.accessToken, en]);
 
   function backToToday() {
     requestSeq.current += 1;
     setExploring(false);
     setResult(null);
     setStatus("idle");
+    setMinutes(undefined);
     setTemperature(startingTemperature);
     setHumidity(startingHumidity);
   }
 
+  if (!auth?.accessToken) return <p className="field-hint">{en ? "Connect to the server to compare training options." : "離線示範僅顯示範例天氣。連上伺服器後可試算訓練選項。"}</p>;
   const scenario = result?.scenario;
+  const assigned = myAssignedWorkouts.filter(w => w.localDate === result?.local_date && w.status === "SCHEDULED");
+  const baseline = liveTrainingPlan?.local_date === result?.local_date ? liveTrainingPlan?.candidates[0] : undefined;
+  const first = result?.candidates[0];
   const costText = conditionsCostLabel(scenario?.speed_loss_pct ?? null, locale);
   const personalisation = result
     ? personalisationLabel(result.confidence, result.abstained, locale)
@@ -90,11 +100,11 @@ export function ConditionsExplorer({
 
   return (
     <Card
-      title={en ? "Try different conditions" : "換個天氣看看"}
+      title={en ? "Compare training options" : "試算今天的訓練"}
       subtitle={
         en
-          ? "See how a hotter or cooler day would change your pace and your options."
-          : "看看更熱或更涼的一天，會怎麼改變你的配速與可選課表。"
+          ? "Change time and weather without editing your plan."
+          : "調整時間與天氣，比較可行選項。試算不會更動課表。"
       }
       actions={
         exploring ? (
@@ -105,6 +115,16 @@ export function ConditionsExplorer({
       }
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <label>
+          {en ? "Time available" : "可用時間"}
+          <select className="input" value={minutes ?? ""} onChange={event => {
+            setMinutes(event.target.value ? Number(event.target.value) : undefined);
+            setExploring(true);
+          }}>
+            <option value="">{en ? "Use today’s settings" : "沿用今日設定"}</option>
+            {[15, 20, 25, 30, 40, 45, 60].map(n => <option value={n} key={n}>{n} {en ? "min" : "分鐘"}</option>)}
+          </select>
+        </label>
         <SliderRow
           label={en ? "Temperature" : "氣溫"}
           value={temperature}
@@ -140,6 +160,14 @@ export function ConditionsExplorer({
 
         {exploring && (
           <>
+            {status === "working" && <p role="status">{en ? "Comparing…" : "重新試算中…"}</p>}
+            {result && <div aria-live="polite" className="rs-comparison">
+              {assigned.length > 0 ? <p>{en ? "Coach plan" : "教練原訂"} · {assigned.map(w => w.title).join("、")}</p>
+                : baseline && <p>{en ? "Today’s suggestion" : "今日建議"} · {planTypeLabel(baseline.workout_type, locale)} {baseline.duration_minutes || ""}{baseline.duration_minutes ? (en ? " min" : " 分鐘") : ""}</p>}
+              {first && <strong>{en ? "Simulation" : "試算結果"} · {planTypeLabel(first.workout_type, locale)} {first.duration_minutes || ""}{first.duration_minutes ? (en ? " min" : " 分鐘") : ""}</strong>}
+              {scenario?.wbgt_c != null && <p>WBGT {scenario.wbgt_c.toFixed(1)} °C {scenario.wbgt_risk_tier === "EXTREME_BLACK_FLAG" && (en ? " · No outdoor running" : " · 排除戶外跑步")}</p>}
+              {Boolean(scenario?.excluded_by_time_budget?.length) && <p>{en ? "Excluded for exceeding the time limit" : "超出時間而排除的選項"} · {scenario?.excluded_by_time_budget.length}</p>}
+            </div>}
             <Notice tone="accent" icon="info" title={en ? "Different conditions" : "這是假設的條件"}>
               {en
                 ? `Worked out for ${Math.round(temperature)}°C and ${Math.round(humidity)}% humidity — not for today's actual conditions.`
@@ -162,7 +190,7 @@ export function ConditionsExplorer({
               </Notice>
             )}
 
-            {costText && (
+            {first?.running_allowed && costText && (
               <div
                 style={{
                   padding: "12px 14px",

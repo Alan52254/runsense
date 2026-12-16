@@ -1,3 +1,4 @@
+import { AnswerSources } from "./AnswerSources.tsx";
 import { useRef } from "react";
 import type { CSSProperties } from "react";
 import { BookOpenText, WarningCircle } from "@phosphor-icons/react";
@@ -88,6 +89,7 @@ export function CoachThread({ en, openingCards }: { en: boolean; openingCards: O
             <CoachAvatar size="sm" />
             <div className="cc-msg">
               <MarkdownMessage content={message.content} />
+              <AnswerSources data={coach.evidence[index]} en={en} />
             </div>
           </div>
         );
@@ -115,6 +117,7 @@ export function CoachThread({ en, openingCards }: { en: boolean; openingCards: O
       {answerText && phase.kind !== "failed" && (
         <div className="cc-msg cc-indent cc-enter-coach">
           <MarkdownMessage content={answerText} isStreaming={phase.kind === "streaming"} />
+          <AnswerSources data={coach.evidence[messages.length]} en={en} />
         </div>
       )}
 

@@ -51,7 +51,7 @@ test("override: the rules' removals are named when the server sends no pre-veto 
   assert.equal(v.override?.detail, "今天的課表不包含輕鬆跑和節奏跑。");
 });
 
-test("override: a pre-veto pick from the server is quoted as the model's first choice", () => {
+test("override: a pre-veto pick is a comparison only", () => {
   const v = deriveTodayVerdict(
     {
       ...base,
@@ -60,7 +60,7 @@ test("override: a pre-veto pick from the server is quoted as the model's first c
     },
     "zh-TW",
   );
-  assert.equal(v.override?.detail, "模型首選是節奏跑，安全規則改為恢復跑。");
+  assert.equal(v.override?.detail, "未套用身體回報時的試算為節奏跑，目前建議為恢復跑。");
 });
 
 test("no WBGT: falls back to temperature-only heat and says humidity is missing", () => {

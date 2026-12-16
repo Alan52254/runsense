@@ -21,6 +21,8 @@ export type TriageUrgency = "EMERGENCY" | "PROMPT_CLINICIAN" | "SELF_CARE_NEXT_S
 export interface PreVetoPick {
   candidate_id: string | null;
   workout_type: string | null;
+  duration_minutes?: number | null;
+  distance_km?: number | null;
   overridden_by_rule: boolean;
   override_reason: string | null;
 }
@@ -111,10 +113,13 @@ function overrideFor(input: VerdictInput, locale: Locale): TodayVerdict["overrid
   if (input.preVeto?.overridden_by_rule) {
     const from = typeName(input.preVeto.workout_type, locale);
     const to = typeName(shown, locale);
-    const why = input.preVeto.override_reason ? (en ? ` (${input.preVeto.override_reason})` : `（${input.preVeto.override_reason}）`) : "";
+    const heat = input.preVeto.override_reason?.startsWith("HEAT_");
+    const reason = heat ? (en ? "heat limits" : "濕熱限制") : (en ? "health checks" : "身體回報");
+    const duration = input.preVeto.duration_minutes;
+    const before = duration ? from + " " + duration + (en ? " min" : " 分鐘") : from;
     return {
       headline,
-      detail: en ? `The model suggested ${from}. Safety rules changed the workout to ${to}${why}.` : `模型首選是${from}，安全規則改為${to}${why}。`,
+      detail: en ? `Comparison without ${reason} · ${before}. Current suggestion · ${to}.` : `未套用${reason}時的試算為${before}，目前建議為${to}。`,
     };
   }
   if (input.triageUrgency === null || input.offeredTypes.length === 0) return null;

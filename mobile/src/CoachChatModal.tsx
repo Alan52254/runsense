@@ -42,18 +42,18 @@ export default function CoachChatModal({
     {
       role: 'assistant',
       content:
-        '你好！我是你的 RunSense 專屬運動生理與健康教練，結合了 Groq 120B 大模型 與運動醫學 Graph RAG 實證資料庫。\n\n依據你目前的 7 天短期負荷 (320 AU) 與 28 天基準 (210 AU)，短長期負荷比為 1.52（處於加量階段）。\n\n今天想諮詢課表配速、天候補償，或是回報身體痠痛部位進行傷痛評估？',
+        '你好！可以問我最近的訓練負荷、天氣對配速的影響，或回報身體狀況。',
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isStreaming, setIsStreaming] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   const scrollViewRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
     scrollViewRef.current?.scrollToEnd({ animated: true });
-  }, [messages, isStreaming]);
+  }, [messages]);
 
   const bodyParts = [
     '右小腿 (Right Calf)',
@@ -65,14 +65,14 @@ export default function CoachChatModal({
   ];
 
   const quickPrompts = [
-    '依據目前 1.52 的負荷比，今天建議跑什麼強度？',
-    '今天氣溫 28°C 濕度 75%，配速應該如何換算調整？',
+    '依據我最近的訓練負荷，今天建議跑什麼強度？',
+    '依今天的氣溫和濕度，配速應該如何換算調整？',
     '我小腿在跑後有些微緊繃，需要完全停跑嗎？',
   ];
 
   async function handleSend(textToSend?: string) {
     const text = (textToSend ?? input).trim();
-    if (!text || loading || isStreaming) return;
+    if (!text || loading) return;
 
     const userMsg: CoachChatMessage = { role: 'user', content: text };
     const historyWithUser = [...messages, userMsg];
@@ -80,53 +80,19 @@ export default function CoachChatModal({
     setMessages(historyWithUser);
     setInput('');
     setActiveTab('chat');
+    setUnavailable(false);
     setLoading(true);
 
     try {
-      let fullResponseText = '';
-      try {
-        const res = await request((tok) => chatWithCoach(tok, historyWithUser));
-        if (res?.response) {
-          fullResponseText = res.response;
-        }
-      } catch {
-        // fallback
-      }
-
-      if (!fullResponseText) {
-        if (text.includes('骨痛') || text.includes('負重')) {
-          fullResponseText =
-            '【⚠️ 運動醫學安全警訊】\n\n根據 AAOS 骨應力實證指引，您出現了「負重踩踏時局部骨痛加劇」的症狀，這高度疑似 骨應力反應或早期疲勞性骨折。\n\n• 跑步許可：嚴禁跑步，避免骨裂進一步惡化\n• 替代訓練：改為游泳或固定式單車以維持心肺能耐\n• 醫療建議：及早前往骨科或復健科進行 X 光或 MRI 檢查';
-        } else if (text.includes('小腿') || text.includes('膝蓋')) {
-          fullResponseText =
-            '【🩺 軟組織修復處置建議】\n\n根據 BJSM (2020) 軟組織處理 PEACE & LOVE 原則 與小腿緊繃/跑者膝指引：\n\n• 負荷管理 (Optimal Loading)：無須完全臥床，改為 20~30 分鐘超輕鬆恢復跑 (RPE 2-3) 或快走\n• 肌力與放鬆：用滾筒放鬆小腿腓腸肌與比目魚肌，跑後加強拉伸\n• 配速調節：28°C 天候下每公里主動放慢 10~15 秒，降低衝擊';
-        } else {
-          fullResponseText =
-            '【🏃‍♂️ AI 運動生理教練 實證處置建議】\n\n根據您目前的 ACWR 比值 1.52（處於加量期上限，依 Tim Gabbett 負荷悖論受傷風險升高）：\n\n• ACWR 負荷比 (1.52)：今日嚴禁高強度間歇，改為 輕鬆有氧跑 (RPE 3-4)\n• 天候熱指數 (28°C / 75%)：心血管散熱負擔較大，每公里請主動放慢 8~12 秒\n• 跑後營養 (4:1)：30 分鐘內補充碳水:蛋白質 (4:1) 以加速肌糖原合成';
-        }
-      }
-
-      // Smooth typewriter streaming
-      setLoading(false);
-      setIsStreaming(true);
-      let currentLen = 0;
-      const step = 4;
-      const timer = setInterval(() => {
-        currentLen += step;
-        if (currentLen >= fullResponseText.length) {
-          clearInterval(timer);
-          setMessages([...historyWithUser, { role: 'assistant', content: fullResponseText }]);
-          setIsStreaming(false);
-        } else {
-          setMessages([
-            ...historyWithUser,
-            { role: 'assistant', content: fullResponseText.slice(0, currentLen) },
-          ]);
-        }
-      }, 18);
+      const result = await request((tok) => chatWithCoach(tok, historyWithUser));
+      if (!result?.response?.trim()) throw new Error('Empty coach response');
+      setMessages([...historyWithUser, { role: 'assistant', content: result.response }]);
     } catch {
+      setInput(current => current || text);
+      setMessages(historyWithUser.slice(0, -1));
+      setUnavailable(true);
+    } finally {
       setLoading(false);
-      setIsStreaming(false);
     }
   }
 
@@ -150,7 +116,7 @@ export default function CoachChatModal({
           <View style={styles.header}>
             <View>
               <Text style={styles.headerTitle}>🏃‍♂️ AI 健康教練</Text>
-              <Text style={styles.headerSubtitle}>Groq 120B × 運動醫學 Graph RAG</Text>
+              <Text style={styles.headerSubtitle}>訓練分析與健康指引</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <Text style={styles.closeText}>✕</Text>
@@ -185,15 +151,6 @@ export default function CoachChatModal({
             </TouchableOpacity>
           </View>
 
-          {/* Live Physiological Ribbon */}
-          <View style={styles.ribbon}>
-            <Text style={styles.ribbonText}>🔥 負荷: 320 AU</Text>
-            <Text style={styles.ribbonText}>📈 基準: 210 AU</Text>
-            <Text style={[styles.ribbonText, { color: '#ea580c', fontWeight: 'bold' }]}>
-              ⚡ ACWR: 1.52
-            </Text>
-            <Text style={styles.ribbonText}>🌤️ 28°C (+8s/km)</Text>
-          </View>
 
           {/* Tab 1: AI Chat */}
           {activeTab === 'chat' && (
@@ -205,8 +162,7 @@ export default function CoachChatModal({
               >
                 {messages.map((m, i) => {
                   const isUser = m.role === 'user';
-                  const isCurrentAssistantStreaming =
-                    isStreaming && !isUser && i === messages.length - 1;
+
 
                   return (
                     <View
@@ -224,17 +180,19 @@ export default function CoachChatModal({
                       >
                         {m.content}
                       </Text>
-                      {isCurrentAssistantStreaming && (
-                        <Text style={{ color: '#ea580c', fontWeight: 'bold' }}> ▊</Text>
-                      )}
                     </View>
                   );
                 })}
 
+                {unavailable && (
+                  <Text accessibilityRole="alert" style={styles.loadingText}>
+                    目前無法取得教練回覆。問題已保留，請確認連線後重新送出。
+                  </Text>
+                )}
                 {loading && (
                   <View style={styles.loadingBubble}>
                     <ActivityIndicator size="small" color="#ea580c" />
-                    <Text style={styles.loadingText}>Groq AI 正在以運動生理 Graph RAG 思考回覆…</Text>
+                    <Text style={styles.loadingText}>正在取得教練回覆…</Text>
                   </View>
                 )}
               </ScrollView>
@@ -268,9 +226,9 @@ export default function CoachChatModal({
                   onSubmitEditing={() => handleSend()}
                 />
                 <TouchableOpacity
-                  style={[styles.sendButton, (!input.trim() || loading || isStreaming) && styles.sendDisabled]}
+                  style={[styles.sendButton, (!input.trim() || loading) && styles.sendDisabled]}
                   onPress={() => handleSend()}
-                  disabled={!input.trim() || loading || isStreaming}
+                  disabled={!input.trim() || loading}
                 >
                   <Text style={styles.sendButtonText}>送出</Text>
                 </TouchableOpacity>
@@ -386,15 +344,6 @@ const styles = StyleSheet.create({
   tabBtnActive: { borderBottomColor: '#ea580c' },
   tabText: { fontSize: 13, color: '#94a3b8', fontWeight: '600' },
   tabTextActive: { color: '#ea580c', fontWeight: 'bold' },
-  ribbon: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 6,
-    backgroundColor: 'rgba(234, 88, 12, 0.12)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(234, 88, 12, 0.25)',
-  },
-  ribbonText: { fontSize: 11, color: '#f8fafc', fontWeight: '600' },
   messageList: { flex: 1 },
   messageBubble: { maxWidth: '85%', padding: 12, borderRadius: 14, marginVertical: 4 },
   userBubble: { alignSelf: 'flex-end', backgroundColor: '#ea580c', borderBottomRightRadius: 2 },

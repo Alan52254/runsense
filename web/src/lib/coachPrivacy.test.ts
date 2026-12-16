@@ -6,7 +6,7 @@ test("a local-mode server is reported as on-device, naming its model", () => {
   const privacy = coachPrivacyFromHealth({ provider: "ollama", model: "qwen2.5:7b", privacy_mode: "local" });
   assert.deepEqual(privacy, { kind: "local", model: "qwen2.5:7b" });
   const { badge, note } = coachPrivacyNote(privacy, false);
-  assert.equal(badge, "本機模型・不出網");
+  assert.equal(badge, "本機推論");
   assert.match(note, /qwen2\.5:7b/);
   assert.doesNotMatch(note, /送到雲端/);
 });

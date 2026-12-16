@@ -258,3 +258,29 @@ def test_weather_source_downgrade_is_shown_even_when_loss_difference_is_small():
     new = {**old, "weather": {d: {**w, "source": "climate_estimate", "provider": None}
                               for d, w in old["weather"].items()}}
     assert revalidate(old, new, card["plan"]["days"])["weather"]
+
+
+def test_revalidate_blocks_when_wbgt_escalates_to_black_flag():
+    cool = _weekly(temp=24.0)
+    week = plan_week(cool)
+    card = card_payload(cool, week, {"id": "a", "name": "A", "sex": "male"}, version=1, today=START)
+    assert card["plan"]["days"], "expected runnable days on a 24 C forecast"
+
+    # _hot_forecast(38.0) puts even the coolest 06:00 slot at 34 C / 70% RH (WBGT >= 30 C black flag)
+    black_flag = _weekly(temp=38.0)
+    check = revalidate(fingerprint(cool), fingerprint(black_flag), card["plan"]["days"])
+    assert any(b["kind"] == "heat" for b in check["blocking"])
+
+    # Rest-replacement cards on black-flag days must not trigger a heat block or crash
+    hot_with_hard = _weekly(
+        snap_kw={"assignments": _assign(START, "10K 節奏跑", "節奏跑")},
+        temp=38.0,
+    )
+    hot_week = plan_week(hot_with_hard)
+    hot_card = card_payload(
+        hot_with_hard, hot_week, {"id": "a", "name": "A", "sex": "male"}, version=1, today=START
+    )
+    hot_check = revalidate(
+        fingerprint(hot_with_hard), fingerprint(hot_with_hard), hot_card["plan"]["days"]
+    )
+    assert hot_check["blocking"] == []
