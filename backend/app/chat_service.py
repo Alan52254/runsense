@@ -204,6 +204,12 @@ def route(own_text: str, role: str | None, classify_fn) -> str:
     only among what this role may do."""
     if not is_coach(role) and any(keyword_red_flags(own_text).values()):
         return "body_report"
+    from app import coach_intent
+    if coach_intent.private_request(own_text):
+        return "data"
+    if coach_intent.minutes(own_text) is not None or coach_intent.severity(own_text):
+        if re.search("課表|能跑|可以跑|怎麼跑|只有|workout|should I run", own_text, re.I):
+            return "data"
     intent = classify_fn()
     if intent in allowed_intents(role):
         return intent
@@ -487,9 +493,9 @@ def _handle_data(
     def _recommend(aid: uuid.UUID) -> dict[str, Any]:
         if hasattr(engine, "connect"):
             with engine.connect() as conn:
-                return chat_agent.recommend_workout_plan(conn, aid)
+                return chat_agent.recommend_workout_plan(conn, aid, own_text)
         with engine.begin() as conn:
-            return chat_agent.recommend_workout_plan(conn, aid)
+            return chat_agent.recommend_workout_plan(conn, aid, own_text)
 
     def _llm_step(messages: list[dict[str, str]]) -> str:
         dl = deadline if deadline is not None else (time.monotonic() + 15.0)

@@ -18,6 +18,7 @@ def _athlete(admin_engine) -> uuid.UUID:
     with admin_engine.begin() as conn:
         conn.execute(text("INSERT INTO users (id, email, password_hash) VALUES (:id, :e, 'x')"),
                      {"id": athlete_id, "e": f"{athlete_id}@example.test"})
+        conn.execute(text("INSERT INTO athlete_profiles (user_id, timezone, city) VALUES (:id, 'Asia/Taipei', 'Taipei')"), {"id": athlete_id})
     return athlete_id
 
 
@@ -50,12 +51,15 @@ def test_asking_to_plan_streams_the_steps_taken_and_a_suggestion_for_the_coach(
     # the trace: what the coach did before answering, in order
     assert [e["step"] for e in events if "step" in e] == [
         "READ_TRAINING_LOAD", "REVIEWED_GUIDANCE", "CONSIDERED_OPTIONS"]
-    assert "".join(e["delta"] for e in events if "delta" in e) == "可以跑輕鬆一點。"
+    reply = "".join(e["delta"] for e in events if "delta" in e)
+    assert "30 分鐘" in reply and "可以跑輕鬆一點" not in reply
     # the suggestion: the engine's candidates, which the athlete may apply
     # or send to the coach
     (proposal,) = [e["proposal"] for e in events if "proposal" in e]
     assert proposal["candidates"], proposal
     assert proposal["facts"]["available_minutes"] == 30
+    top = proposal["candidates"][0]["duration_minutes"]
+    assert top <= 30 and (f"{top} 分鐘" if top else "休息") in reply
     assert proposal["self_apply_allowed"] is True
     assert proposal["coach_assigned"] == []
     shared = make_client(actor_id=str(athlete_id)).post(f"/guidance/proposals/{proposal['id']}/share")
@@ -119,7 +123,7 @@ def _answer_with(make_client, admin_engine, monkeypatch, model) -> str:
     monkeypatch.setattr(llm_client, "configured_coach_provider", lambda: model)
     monkeypatch.setattr(guidance_routes, "propose_scenario_override", lambda messages, context=None: {})
     response = make_client(actor_id=str(athlete_id), timezones={str(athlete_id): "Asia/Taipei"}).post(
-        "/guidance/chat/stream", json={"messages": [{"role": "user", "content": "我今天只有 30 分鐘，怎麼跑？"}]})
+        "/guidance/chat/stream", json={"messages": [{"role": "user", "content": "請解釋這個數字 30 的意思。"}]})
     return "".join(e["delta"] for e in _events(response.text) if "delta" in e)
 
 

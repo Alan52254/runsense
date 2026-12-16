@@ -15,6 +15,7 @@ from datetime import date as date_type, datetime, timedelta, timezone
 
 from sqlalchemy import Connection, text
 
+from app.climate_normals import get_climate_normal
 from app.coach_consultation import (
     LatestSelfReport,
     RecentActivitySummary,
@@ -44,7 +45,7 @@ _SELECT_LATEST_SELF_REPORT = text(
 )
 
 _SELECT_PROFILE_WEATHER = text(
-    "SELECT p.city, w.temperature_c, w.humidity_pct, w.fetched_at "
+    "SELECT p.city, p.sex, w.temperature_c, w.humidity_pct, w.fetched_at "
     "FROM athlete_profiles p LEFT JOIN weather_cache w ON w.city = p.city "
     "WHERE p.user_id = :athlete_id"
 )
@@ -95,6 +96,10 @@ class PostgresConsultationFactsReader:
         ).first()
 
         city = weather.city if weather is not None else None
+        sex = getattr(weather, "sex", None) if weather is not None else None
+        climate_reference_c = (
+            get_climate_normal(city, on_date.month) if city else None
+        )
         temperature_c = (
             float(weather.temperature_c)
             if weather is not None and weather.temperature_c is not None
@@ -115,8 +120,14 @@ class PostgresConsultationFactsReader:
         if city and temperature_c is not None and weather_state == "CACHED":
             now = datetime.now(timezone.utc)
             fetched_at = weather.fetched_at if weather is not None else None
-            if fetched_at is not None and (now - fetched_at) >= timedelta(minutes=10):
-                weather_state = "STALE"
+            if fetched_at is not None:
+                if fetched_at.tzinfo is None:
+                    fetched_at = fetched_at.replace(tzinfo=timezone.utc)
+                age = now - fetched_at
+                if age >= timedelta(hours=3):
+                    weather_state = "UNAVAILABLE"
+                elif age >= timedelta(minutes=10):
+                    weather_state = "STALE"
 
         return AthleteFacts(
             local_date=on_date,
@@ -139,6 +150,8 @@ class PostgresConsultationFactsReader:
             humidity_pct=humidity_pct,
             weather_state=weather_state,
             city=city,
+            sex=sex,
+            climate_reference_c=climate_reference_c,
         )
 
     def read_recent_training_summary(

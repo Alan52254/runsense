@@ -26,9 +26,14 @@ from dataclasses import dataclass, replace
 from datetime import date as date_type
 from typing import Mapping
 
+from app.heat_stress import estimate_wbgt
 from app.plan_ranking import CandidateScore, configured_plan_ranker
-from app.safety_triage import TriageUrgency
-from app.weather_pace import measured_band_c, speed_loss_pct_relative_to_normal
+from app.safety_triage import TriageUrgency, assess_wbgt_triage
+from app.weather_pace import (
+    equivalent_speed_loss_pct,
+    measured_band_c,
+    speed_loss_pct_relative_to_normal,
+)
 from app.training_plan_candidates import (
     TrainingPlanCandidate,
     TrainingPlanContext,
@@ -223,6 +228,10 @@ class ScenarioEvaluation:
     # evening for the Athlete's city and month. None when the scenario
     # has no temperature or no reference to compare against.
     speed_loss_pct: float | None = None
+    wbgt_c: float | None = None
+    wbgt_risk_tier: str | None = None
+    wbgt_speed_loss_pct: float | None = None
+    pace_model: str = "ely_wbgt_with_el_helou_prior"
     # True when the scenario sits outside the published curve's measured
     # band, so the figure is an extrapolation and must be presented as one.
     pacing_is_extrapolated: bool = False
@@ -246,12 +255,20 @@ def resolve_scenario(
         urgency_from_severity_band(facts.reported_severity_band),
     )
     stated_urgency = urgency_from_severity_band(merged.reported_severity_band)
+    merged_urgency = _max_urgency(recorded_urgency, stated_urgency)
+
+    # Deterministic Black-Flag WBGT (>= 30.0 C) blocks outdoor running monotonically
+    if merged.temperature_c is not None and merged.humidity_pct is not None:
+        wbgt_est = estimate_wbgt(merged.temperature_c, merged.humidity_pct)
+        wbgt_triage = assess_wbgt_triage(wbgt_est.wbgt_c)
+        if wbgt_triage is not None and not wbgt_triage.running_allowed:
+            merged_urgency = _max_urgency(merged_urgency, wbgt_triage.urgency)
 
     return ResolvedScenario(
         facts=merged,
         overridden_fields=stated,
         label=override.label or DEFAULT_SCENARIO_LABEL,
-        triage_urgency=_max_urgency(recorded_urgency, stated_urgency),
+        triage_urgency=merged_urgency,
     )
 
 
@@ -295,6 +312,25 @@ def _pacing_for(facts: AthleteFacts) -> tuple[float | None, bool]:
     return round(loss, 2), extrapolated
 
 
+def _wbgt_pacing_for(facts: AthleteFacts) -> tuple[float | None, str | None, float | None, str]:
+    """Compute Liljegren WBGT + Ely (2007) humid-heat slowdown when humidity exists."""
+    if facts.temperature_c is None or facts.humidity_pct is None:
+        return None, None, None, "el_helou_prior"
+    wbgt = estimate_wbgt(facts.temperature_c, facts.humidity_pct)
+    ref_wbgt: float | None = None
+    if facts.climate_reference_c is not None:
+        ref_wbgt = estimate_wbgt(facts.climate_reference_c, 65.0).wbgt_c
+    loss, model_name = equivalent_speed_loss_pct(
+        wbgt_c=wbgt.wbgt_c,
+        temperature_c=facts.temperature_c,
+        reference_wbgt_c=ref_wbgt,
+        reference_temperature_c=facts.climate_reference_c,
+        baseline_easy_pace_s_per_km=facts.baseline_easy_pace_s_per_km,
+        sex=facts.sex,
+    )
+    return wbgt.wbgt_c, wbgt.risk_tier.value, loss, model_name
+
+
 def evaluate_scenario(scenario: ResolvedScenario) -> ScenarioEvaluation:
     """Generate the bounded candidate set for a scenario and order it.
 
@@ -314,6 +350,7 @@ def evaluate_scenario(scenario: ResolvedScenario) -> ScenarioEvaluation:
 
     result = configured_plan_ranker().rank(context, eligible)
     speed_loss, extrapolated = _pacing_for(scenario.facts)
+    wbgt_c, wbgt_tier, wbgt_loss, _ = _wbgt_pacing_for(scenario.facts)
 
     return ScenarioEvaluation(
         scenario=scenario,
@@ -331,5 +368,8 @@ def evaluate_scenario(scenario: ResolvedScenario) -> ScenarioEvaluation:
         shadow_used_fallback=result.shadow_used_fallback,
         excluded_by_time_budget=excluded,
         speed_loss_pct=speed_loss,
+        wbgt_c=wbgt_c,
+        wbgt_risk_tier=wbgt_tier,
+        wbgt_speed_loss_pct=wbgt_loss,
         pacing_is_extrapolated=extrapolated,
     )

@@ -218,7 +218,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
   // messages only scroll the view if you were already at the bottom.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || messages.length === 0) return;
+    if (!el || (messages.length === 0 && personal?.room!==roomId)) return;
     const scroll = chat.room.takePendingScroll();
     if (!scroll) return;
     if (scroll === "unread" && unreadRef.current) {
@@ -226,7 +226,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
     } else {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, cards, chat]);
+  }, [messages, cards, chat, personal]);
 
   const send = () => chat.room.send(input, () => setInput(""));
   const draftWeek = () => chat.room.draftWeek();
@@ -247,6 +247,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
             {!embedded && <button type="button" className="chat-icon-btn" onClick={onClose} aria-label="關閉"><Icon name="x" size={18} /></button>}
           </div>
           <div className="chat-room-list">
+            {offline && <p className="demo-room-note">只保留在此分頁，重新整理後清除。</p>}
             {rooms.map((r) => (
               <button key={r.id} type="button" className={`chat-room-item${r.id === roomId ? " is-active" : ""}${r.unread > 0 ? " has-unread" : ""}`} onClick={() => {
                 // reopening the same room (phone: back, then tap again) lands
@@ -278,7 +279,7 @@ export function TeamChatPanel({ open, onClose, accessToken, onAssignmentsChanged
             {room && <ChatAvatar kind={roomAvatarKind(room)} name={room.title} size={40} />}
             <div className="chat-main-title">
               <strong>{room?.title ?? "聊天室"}</strong>
-              <span>{offline ? (isCoach?"教練視角 · 本機暫存":"選手視角 · 本機暫存") : room?.kind === "team" ? "全隊都看得到" : "只有你們兩位看得到"}・輸入 @助手 可請助手{isCoach ? "整理課表" : "記錄身體回報"}</span>
+              <span>{offline ? (isCoach?"教練視角 · 本機暫存":"選手視角 · 本機暫存") : room?.kind === "team" ? "全隊都看得到" : "一對一對話"}</span>
             </div>
             {offline && room && <button type="button" className="chat-draft-btn demo-swap" onClick={switchRole}>{isCoach?"切換為選手":"切換為教練"}</button>}
             {!offline && isCoach && room?.kind === "direct" && (

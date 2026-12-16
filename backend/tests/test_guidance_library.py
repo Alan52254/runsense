@@ -221,3 +221,9 @@ def test_stage_free_passages_state_no_stage_content():
         if row["phase"] is None:
             assert row["phase_purpose"] is None, row["evidence_id"]
             assert row["progression_criterion"] is None, row["evidence_id"]
+
+
+def test_shin_loading_is_not_calf_loading():
+    rows = _full_library().retrieve(EvidenceQuery(body_part="小腿脛骨", phase="LOADING"))
+    assert any(p.evidence_id == "protocol-shin-loading" for p in rows)
+    assert all(p.evidence_id != "protocol-calf-loading" for p in rows)

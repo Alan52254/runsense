@@ -23,6 +23,7 @@ from app.schemas import (
     TrainingLoadSeriesResponse,
     TrainingLoadTrendResponse,
 )
+from app.training_load import compute_uncoupled_and_foster_metrics
 from app.training_load_store import lock_athlete_training_load, recompute_training_load
 
 router = APIRouter()
@@ -149,15 +150,29 @@ def get_training_load_trend(
             _SELECT_TREND,
             {
                 "athlete_id": actor_id,
-                "start_date": start_date,
+                "start_date": start_date - timedelta(days=27),
                 "end_date": resolved_end,
             },
         ).all()
 
+    daily_by_unit: dict[str, dict[date, float]] = defaultdict(dict)
+    for row in rows:
+        daily_by_unit[row.unit][row.date] = float(row.session_load)
+
     grouped = defaultdict(list)
     source_metrics: dict[str, str] = {}
     for row in rows:
+        if row.date < start_date:
+            continue
         source_metrics[row.unit] = row.source_metric
+        unc_chronic, unc_acwr, foster_mono, foster_str, warmup_ok = (
+            compute_uncoupled_and_foster_metrics(
+                daily_by_unit[row.unit],
+                point_date=row.date,
+                acute_load=row.acute_load,
+                observation_days=row.observation_days,
+            )
+        )
         grouped[row.unit].append(
             TrainingLoadPointResponse(
                 date=row.date,
@@ -165,6 +180,11 @@ def get_training_load_trend(
                 acute_load=float(row.acute_load),
                 chronic_load=float(row.chronic_load),
                 load_ratio=float(row.load_ratio) if row.load_ratio is not None else None,
+                uncoupled_chronic_load=float(unc_chronic) if unc_chronic is not None else None,
+                uncoupled_acwr=float(unc_acwr) if unc_acwr is not None else None,
+                foster_monotony=float(foster_mono) if foster_mono is not None else None,
+                foster_strain=float(foster_str) if foster_str is not None else None,
+                acwr_warmup_complete=warmup_ok,
                 data_quality=row.data_quality,
                 observation_days=row.observation_days,
                 algorithm_version=row.algorithm_version,

@@ -228,7 +228,9 @@ def test_revalidate_blocks_on_any_pace_baseline_or_assignment_detail_change():
 
 
 def test_a_moved_forecast_is_offered_as_a_pace_update_not_a_block():
-    hot, cool = _weekly(temp=34.0), _weekly(temp=24.0)
+    # 30 C / 70% RH stays below the WBGT >= 30 C black-flag stop gate while still
+    # producing a meaningful heat-adjusted pace delta vs 20 C.
+    hot, cool = _weekly(temp=30.0), _weekly(temp=20.0)
     week = plan_week(hot)
     card = card_payload(hot, week, {"id": "a", "name": "A", "sex": "male"}, version=1, today=START)
     check = revalidate(fingerprint(hot), fingerprint(cool), card["plan"]["days"])

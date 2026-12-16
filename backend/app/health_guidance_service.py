@@ -10,7 +10,9 @@ from sqlalchemy import Connection, text
 from app.db import actor_transaction
 from app.evidence_repository import PostgresEvidenceRepository
 from app.evidence_retriever import EvidenceQuery, GraphEvidenceRetriever
-from app.guidance_providers import GeminiGuidanceProvider, GroqGuidanceProvider
+from app import privacy_mode
+from app.coach_providers import DEFAULT_OLLAMA_COACH_MODEL
+from app.guidance_providers import GeminiGuidanceProvider, GroqGuidanceProvider, OllamaGuidanceProvider
 from app.injury_guidance import GuidanceProvider, compose_injury_guidance
 from app.safety_triage import SafetyTriageInput, assess_safety_triage
 
@@ -32,8 +34,13 @@ class _UnavailableGuidanceProvider:
 
 
 def configured_guidance_provider() -> GuidanceProvider:
-    # GUIDANCE_PROVIDER may be a fallback chain ("groq,ollama"); injury
-    # guidance has cloud adapters only, so it uses the first one named
+    if privacy_mode.local_only():
+        return OllamaGuidanceProvider(
+            base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
+            model=os.environ.get("OLLAMA_COACH_MODEL", DEFAULT_OLLAMA_COACH_MODEL),
+        )
+    # GUIDANCE_PROVIDER may be a fallback chain ("groq,ollama"); outside
+    # privacy mode injury guidance uses the first cloud adapter named
     provider_name = os.environ.get("GUIDANCE_PROVIDER", "").lower().split(",")[0].strip()
     groq_key = os.environ.get("GROQ_API_KEY")
     gemini_key = os.environ.get("GEMINI_API_KEY")

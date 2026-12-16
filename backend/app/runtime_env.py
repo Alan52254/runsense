@@ -12,7 +12,13 @@ logger = logging.getLogger("app.runtime_env")
 # whether it starts. A stale one inherited from the launching shell produces
 # a running server that looks healthy and quietly cannot reach its provider,
 # which is expensive to diagnose from the outside.
-_SHADOW_SENSITIVE = ("GROQ_API_KEY", "GROQ_MODEL", "GEMINI_API_KEY", "GUIDANCE_PROVIDER")
+_SHADOW_SENSITIVE = (
+    "GROQ_API_KEY",
+    "GROQ_MODEL",
+    "GEMINI_API_KEY",
+    "GUIDANCE_PROVIDER",
+    "RUNSENSE_PRIVACY_MODE",
+)
 
 
 def load_runtime_environment(dotenv_path: str | PathLike[str] | None = None) -> None:

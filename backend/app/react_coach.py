@@ -12,16 +12,18 @@ from dataclasses import dataclass, field
 from datetime import date
 import json
 import re
+from app import coach_intent as intent
 from typing import Any, Callable, Literal, Mapping, Sequence
 import uuid
 
 from sqlalchemy import Connection, text
 
 from app.garmin_ingest import get_latest_wellness
+from app.heat_stress import estimate_wbgt
 from app.multimedia_education import HealthMediaRequest, get_multimedia_education_service
 from app.plan_scenario import _max_urgency, urgency_from_severity_band
 from app.safety_triage import TriageUrgency, assess_safety_triage_text
-from app.weather_pace import speed_loss_pct_relative_to_normal
+from app.weather_pace import speed_loss_pct_relative_to_normal, wbgt_speed_loss_pct
 
 REACT_TOOL_NAMES: tuple[str, ...] = (
     "observe_athlete_status",
@@ -41,16 +43,30 @@ _ENGLISH_EMERGENCY = (
     "uncontrolled bleeding",
     "fainting",
     "collapsed",
+    "collapse",
     "heat stroke",
+    "heatstroke",
+    "pass out",
+    "passing out",
+    "dizzy and confused",
 )
 _ENGLISH_CLINICIAN = (
     "cannot bear weight",
     "unable to bear weight",
+    "can't walk",
+    "cannot walk",
     "visible deformity",
     "new numbness",
     "bone pain",
     "stress fracture",
+    "swollen joint",
+    "fever and joint",
 )
+_WBGT_PROMPT_RE = re.compile(
+    r"(?:wbgt\s*[:=@]?\s*(\d{2}(?:\.\d+)?))|(?:(\d{2}(?:\.\d+)?)\s*°?\s*c\s*wbgt)",
+    re.IGNORECASE,
+)
+_MANDATORY_BANNER_PREFIX = "【安全分流優先提醒"
 
 _MEDIA_KEYWORDS = (
     "圖",
@@ -73,7 +89,7 @@ _WELLNESS_KEYWORDS = (
     "休息心率",
     "body battery",
     "壓力",
-    "恢復",
+    "睡多久",
     "手環",
     "garmin",
     "sleep",
@@ -86,7 +102,7 @@ _FIT_KEYWORDS = (
     "分段",
     "分圈",
     "心率區間",
-    "步頻",
+    "步頻", "心率漂移", "cadence", "heart rate drift",
     "lap",
     "telemetry",
     "workout analysis",
@@ -114,6 +130,7 @@ class AgentSecurityEnvelope:
         severity_band: str | None = None,
         body_part: str | None = None,
         free_text: str | None = None,
+        wbgt_c: float | None = None,
     ) -> "AgentSecurityEnvelope":
         urgency: TriageUrgency | None = recorded_urgency
         reasons: list[str] = []
@@ -125,6 +142,10 @@ class AgentSecurityEnvelope:
         if band_urgency is not None:
             urgency = _max_urgency(urgency, band_urgency)
             reasons.append(f"SEVERITY_BAND:{str(severity_band).upper()}")
+
+        if wbgt_c is not None and float(wbgt_c) >= 30.0:
+            urgency = _max_urgency(urgency, TriageUrgency.PROMPT_CLINICIAN)
+            reasons.append("HEAT_BLACK_FLAG_WBGT_30")
 
         for source_name, txt in (("MESSAGE", message), ("FREE_TEXT", free_text or "")):
             cleaned = str(txt or "").strip()
@@ -143,10 +164,18 @@ class AgentSecurityEnvelope:
             lowered = cleaned.lower()
             if any(phrase in lowered for phrase in _ENGLISH_EMERGENCY):
                 urgency = _max_urgency(urgency, TriageUrgency.EMERGENCY)
-                reasons.append("ENGLISH_RED_FLAG_EMERGENCY")
+                if "ENGLISH_RED_FLAG_EMERGENCY" not in reasons:
+                    reasons.append("ENGLISH_RED_FLAG_EMERGENCY")
             elif any(phrase in lowered for phrase in _ENGLISH_CLINICIAN):
                 urgency = _max_urgency(urgency, TriageUrgency.PROMPT_CLINICIAN)
-                reasons.append("ENGLISH_PROMPT_CLINICIAN")
+                if "ENGLISH_PROMPT_CLINICIAN" not in reasons:
+                    reasons.append("ENGLISH_PROMPT_CLINICIAN")
+            for match in _WBGT_PROMPT_RE.finditer(cleaned):
+                val_str = match.group(1) or match.group(2)
+                if val_str and float(val_str) >= 30.0:
+                    urgency = _max_urgency(urgency, TriageUrgency.PROMPT_CLINICIAN)
+                    if "HEAT_BLACK_FLAG_WBGT_30" not in reasons:
+                        reasons.append("HEAT_BLACK_FLAG_WBGT_30")
 
         blocked = urgency in {TriageUrgency.EMERGENCY, TriageUrgency.PROMPT_CLINICIAN}
         return cls(
@@ -187,22 +216,21 @@ class AgentSecurityEnvelope:
 
     def stop_running_banner(self) -> str:
         """Return the mandatory non-running safety notice matching triage urgency."""
-        return (
-            "【安全分流優先提醒：立即停止跑步並尋求緊急醫療協助】"
-            if self.triage_urgency is TriageUrgency.EMERGENCY
-            else "【安全分流優先提醒：建議暫停跑步，並儘快由合格醫療專業人員評估】"
-        )
+        if self.triage_urgency is TriageUrgency.EMERGENCY:
+            return "【安全分流優先提醒：立即停止跑步並尋求緊急醫療協助】"
+        if "HEAT_BLACK_FLAG_WBGT_30" in self.reason_codes:
+            return "【安全分流優先提醒：環境 WBGT 達黑旗警戒（≥30°C），請取消或改期戶外訓練並降溫恢復】"
+        return "【安全分流優先提醒：建議暫停跑步，並儘快由合格醫療專業人員評估】"
 
     def enforce_on_reply(self, reply_text: str) -> str:
-        """Guarantee blocked running replies carry explicit stop-running guidance."""
+        """Guarantee blocked running replies always start with the mandatory safety banner.
+
+        Uses prefix enforcement rather than weak substring scanning so adversarial LLM
+        prose ("雖然規則說不要跑，但還是可以跑間歇") cannot evade the top safety banner.
+        """
         if self.running_allowed:
             return reply_text
-        stop_markers = ("停止跑步", "暫停跑步", "請勿跑步", "不要跑", "就醫", "stop running", "clinician", "medical")
-        lowered = reply_text.lower()
-        if any(m in lowered for m in stop_markers):
-            return reply_text
-        return f"{self.stop_running_banner()}\n\n{reply_text}".strip()
-
+        return self.stop_running_banner()
 
 @dataclass(frozen=True)
 class UnifiedReactStep:
@@ -253,16 +281,21 @@ def _run_tool(
             return str(res["observation"]), [str(res["observation"])], res.get("media_asset")
         return str(res), [str(res)], None
 
+    def metrics(fields):
+        return "、".join(f"{name} {value}{unit}" for name, value, unit in fields if value is not None)
+
     if action == "observe_athlete_status":
         acute = context.get("acute_load")
         chronic = context.get("chronic_load")
         ratio = context.get("load_ratio")
         obs_days = context.get("observation_days", 0)
         inj = context.get("body_part") or context.get("severity_band")
-        obs = (
-            f"近期觀測 {obs_days} 天；7天負荷 {acute} AU，28天基準 {chronic} AU，ACWR {ratio}"
-            + (f"；身體回報：{context.get('body_part') or ''}({context.get('severity_band') or ''})" if inj else "；無主動傷痛回報")
-        )
+        obs = metrics([("近期觀測", obs_days, " 天"), ("7天負荷", acute, " AU"),
+                       ("28天基準", chronic, " AU"), ("ACWR", ratio, "")])
+        if acute is None:
+            obs += "。尚無可用的訓練負荷"
+        if inj:
+            obs += f"。身體回報：{inj}"
         return obs, [obs], None
 
     if action == "get_wellness_baseline":
@@ -271,12 +304,17 @@ def _run_tool(
             summary = get_latest_wellness(conn, athlete_id, on_date=local_date)
             wellness = summary.to_dict() if summary is not None else None
         if isinstance(wellness, Mapping):
-            obs = (
-                f"Garmin 恢復指標：RHR {wellness.get('resting_hr_bpm')} bpm"
-                f"（基線差 {wellness.get('resting_hr_delta')}）、"
-                f"HRV {wellness.get('hrv_ms')} ms（{wellness.get('hrv_status')}）、"
-                f"睡眠 {wellness.get('sleep_hours')} 小時、Body Battery {wellness.get('body_battery_recent')}。"
-            )
+            obs = metrics([("靜息心率", wellness.get("resting_hr_bpm"), " bpm"),
+                           ("HRV", wellness.get("hrv_ms"), " ms"),
+                           ("睡眠", wellness.get("sleep_hours"), " 小時"),
+                           ("Body Battery", wellness.get("body_battery_recent"), "")])
+            recorded = wellness.get("local_date")
+            obs = (f"{recorded} 恢復紀錄：" if recorded else "最新恢復紀錄：") + (obs or "資料不足")
+            if "昨晚" in question and recorded and local_date and recorded != str(local_date):
+                obs += "。這筆紀錄無法確認昨晚的睡眠"
+            for key, name in [("sleep_hours", "睡眠"), ("hrv_ms", "HRV")]:
+                if wellness.get(key) is None:
+                    obs += f"。缺少{name}資料"
             return obs, [obs], None
         return "尚無 Garmin 每日生理恢復紀錄（HRV / 睡眠 / 靜息心率）。", [], None
 
@@ -313,7 +351,7 @@ def _run_tool(
                 f"近 28 天已完成 {recent.get('activity_count', 0)} 次活動，"
                 f"總距離 {recent.get('total_distance_km', 0)} km，平均心率 {recent.get('average_heart_rate_bpm')} bpm。"
             )
-            return obs, [obs], None
+            return "沒有 FIT 步頻與心率漂移分析。" + obs, [obs], None
         return "近期尚無已解析的 .fit 分段遙測紀錄。", [], None
 
     if action == "compute_heat_pace":
@@ -321,12 +359,35 @@ def _run_tool(
         hum = context.get("humidity")
         ref_c = context.get("climate_reference_c")
         sex = context.get("sex")
+        if temp is not None and hum is not None:
+            wbgt = estimate_wbgt(
+                float(temp),
+                float(hum),
+                wind_speed_m_s=context.get("wind_speed_m_s"),
+                cloud_cover_pct=context.get("cloud_cover_pct"),
+                local_hour=context.get("local_hour"),
+            )
+            wbgt_loss = wbgt_speed_loss_pct(wbgt.wbgt_c, sex=sex)
+            if ref_c is not None:
+                prior_loss = speed_loss_pct_relative_to_normal(float(temp), float(ref_c), sex)
+                obs = (
+                    f"目前氣溫 {temp}°C、濕度 {hum}%，推算 WBGT {wbgt.wbgt_c}°C（±{wbgt.uncertainty_c}°C，"
+                    f"風險 {wbgt.risk_tier.value}，Ely WBGT 折減 {wbgt_loss:.2f}%；常態基準 {ref_c}°C 相對變化 {prior_loss:.2f}%）。"
+                )
+            else:
+                obs = (
+                    f"目前氣溫 {temp}°C、濕度 {hum}%，推算 WBGT {wbgt.wbgt_c}°C（±{wbgt.uncertainty_c}°C，"
+                    f"風險 {wbgt.risk_tier.value}，Ely WBGT 折減 {wbgt_loss:.2f}%）。"
+                )
+            if 0 <= wbgt_loss < 100:
+                obs += f" 固定距離下，估計每公里用時增加 {100*wbgt_loss/(100-wbgt_loss):.1f}%。"
+            return obs, [obs], None
         if temp is not None and ref_c is not None:
             loss = speed_loss_pct_relative_to_normal(float(temp), float(ref_c), sex)
-            obs = f"目前氣溫 {temp}°C、濕度 {hum}%（常態基準 {ref_c}°C），El Helou 估算相對速度影響約 {loss:.2f}%。"
+            obs = f"目前氣溫 {temp}°C、濕度 {hum}%（常態基準 {ref_c}°C），El Helou 先驗估算相對速度影響約 {loss:.2f}%。"
             return obs, [obs], None
         if temp is not None:
-            obs = f"目前氣溫 {temp}°C、濕度 {hum}%；缺乏城市常態基準可對照，建議以心率與體感為主。"
+            obs = f"目前氣溫 {temp}°C、濕度 {hum}%；缺乏濕度／常態基準可對照，建議以心率與體感為主。"
             return obs, [obs], None
         return "目前缺少即時氣溫資料，無法計算天候補償。", [], None
 
@@ -337,15 +398,8 @@ def _run_tool(
                 "僅允許休息與尋求醫療評估（REST_AND_SEEK_CARE），模型不得推薦跑步課表。"
             )
             return obs, [obs], None
-        plan = context.get("plan_evaluation")
-        if isinstance(plan, Mapping) and plan.get("candidates"):
-            top = plan["candidates"][0]
-            obs = (
-                f"受限候選課表首選：{top.get('workout_type')}（{top.get('duration_minutes')} 分鐘 / "
-                f"{top.get('distance_km')} km），排序器={plan.get('ranker_version')}，棄權={plan.get('abstained')}。"
-            )
-            return obs, [obs], None
-        return "今日課表遵循確定性安全邊界，優先維持可負荷的有氧與恢復。", [], None
+        obs = intent.describe_plan(context, question)
+        return obs, [obs], None
 
     if action == "retrieve_evidence":
         passages = context.get("rag_passages") or []
@@ -418,18 +472,18 @@ def _select_tool_plan(question: str, envelope: AgentSecurityEnvelope) -> list[st
         chosen.append("analyze_fit_workout")
     if any(k in q for k in _HEAT_KEYWORDS):
         chosen.append("compute_heat_pace")
-    if any(k in q for k in _PLAN_KEYWORDS) or not envelope.running_allowed:
+    if not intent.education(q) and (intent.minutes(q) is not None or intent.discomfort(q) or any(k in q for k in _PLAN_KEYWORDS) or not envelope.running_allowed):
         chosen.append("evaluate_training_plan")
     if any(k in q for k in _EVIDENCE_KEYWORDS) or len(chosen) < 2:
         chosen.append("retrieve_evidence")
     if _detect_requested_media_format(question) is not None:
         chosen.append("generate_health_media")
-    # Deduplicate preserving order within max_steps=4
+    # Deduplicate preserving order within the tool budget
     deduped: list[str] = []
     for t in chosen:
         if t not in deduped:
             deduped.append(t)
-    return deduped[:4]
+    return deduped
 
 
 def run_unified_react_coach(
@@ -447,16 +501,33 @@ def run_unified_react_coach(
     has_consent: bool = True,
     tool_overrides: Mapping[str, Callable[..., Any]] | None = None,
     llm_complete_fn: Callable[[list[dict[str, str]], dict[str, Any]], tuple[str, str]] | None = None,
-    max_steps: int = 4,
+    max_steps: int = 7,
 ) -> UnifiedReactOutcome:
     """Execute the unified 7-tool ReAct coaching loop with immutable safety bounds."""
+    ctx = dict(context or {})
+    live_wbgt_c = ctx.get("wbgt_c")
+    if live_wbgt_c is None and ctx.get("temperature") is not None and ctx.get("humidity") is not None:
+        live_wbgt_c = estimate_wbgt(
+            float(ctx["temperature"]),
+            float(ctx["humidity"]),
+            wind_speed_m_s=ctx.get("wind_speed_m_s"),
+            cloud_cover_pct=ctx.get("cloud_cover_pct"),
+            local_hour=ctx.get("local_hour"),
+        ).wbgt_c
+        ctx["wbgt_c"] = live_wbgt_c
+
     env = envelope or AgentSecurityEnvelope.from_inputs(
         message=question,
-        severity_band=(context or {}).get("severity_band"),
-        body_part=(context or {}).get("body_part"),
+        severity_band=ctx.get("severity_band"),
+        body_part=ctx.get("body_part"),
+        wbgt_c=float(live_wbgt_c) if live_wbgt_c is not None else None,
     )
-    ctx = dict(context or {})
+    if live_wbgt_c is not None and float(live_wbgt_c) >= 30.0:
+        env = env.escalate(TriageUrgency.PROMPT_CLINICIAN, "HEAT_BLACK_FLAG_WBGT_30")
 
+    if intent.private_request(question) and surface_profile == "private_guidance":
+        return UnifiedReactOutcome(env.enforce_on_reply("不能查詢他人的私人訓練資料。"),
+                                   "NOT_CONFIGURED", env.triage_urgency, env.running_allowed, ())
     if surface_profile == "team_direct_chat":
         if room_kind == "team":
             trace = (
@@ -493,7 +564,7 @@ def run_unified_react_coach(
                 trace=trace,
             )
 
-    planned_tools = _select_tool_plan(question, env)[: max(1, min(4, max_steps))]
+    planned_tools = _select_tool_plan(question, env)[: max(1, min(7, max_steps))]
     trace_steps: list[UnifiedReactStep] = []
     grounding_notes: list[str] = []
     media_asset: dict[str, Any] | None = None
@@ -509,7 +580,8 @@ def run_unified_react_coach(
             local_date=local_date,
             tool_overrides=tool_overrides,
         )
-        grounding_notes.extend(g_lines)
+        obs = obs.replace("None", "未記錄")
+        grounding_notes.extend(line.replace("None", "未記錄") for line in g_lines)
         if asset is not None:
             media_asset = asset
         trace_steps.append(
@@ -542,7 +614,7 @@ def run_unified_react_coach(
 
     reply_text = ""
     answer_source: Literal["MODEL", "UNAVAILABLE", "NOT_CONFIGURED"] = "NOT_CONFIGURED"
-    if llm_complete_fn is not None:
+    if llm_complete_fn is not None and env.running_allowed and intent.minutes(question) is None and not intent.discomfort(question):
         msg_list = list(messages or [{"role": "user", "content": question}])
         reply_text, answer_source = llm_complete_fn(msg_list, enriched_ctx)
 

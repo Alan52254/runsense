@@ -28,7 +28,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
-from app import assignment_service, chat_service, coach_handoff, schedule_draft
+from app import coach_intent, assignment_service, chat_service, coach_handoff, schedule_draft
 from app.chat_plan import _pace_text
 from app.clock import Clock, SystemClock
 from app.db import actor_transaction, get_connection, get_engine
@@ -258,6 +258,22 @@ def send_message(room_id: uuid.UUID, payload: SendMessageRequest, background: Ba
     mentions = bool(chat_service.AI_MENTION.search(body))
     with actor_transaction(conn, actor) as tx:
         me = uuid.UUID(actor)
+        room = _room_for(tx, room_id, me)
+        personal = (mentions and room.kind == "direct" and room.athlete_id == me
+                    and not chat_service.is_coach(room.my_role)
+                    and coach_intent.personal_question(body)
+                    and not any(word in body for word in ("身體回報", "記錄不適")))
+    if personal:
+        # Never persist athlete-only metrics in the room or feed them to the team model.
+        from app.routes.guidance import CoachChatRequest, chat_with_coach
+        from app.providers import DbProfileTimezoneProvider
+
+        request = CoachChatRequest(messages=[{"role":"user","content":chat_service._strip_mention(body)}])
+        answer = chat_with_coach(request, conn, actor_provider, DbProfileTimezoneProvider(conn), get_clock())
+        return {"id": None, "ai_pending": False, "private_answer": answer.response,
+                "citations": answer.rag_citations if coach_intent.education(body) else []}
+
+    with actor_transaction(conn, actor) as tx:
         _room_for(tx, room_id, me)
         message_id = tx.execute(text(
             """INSERT INTO chat_messages (room_id, sender_kind, sender_id, body, mentions_ai, ai_state)

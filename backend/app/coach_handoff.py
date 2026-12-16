@@ -143,11 +143,51 @@ def plan_payload_from_suggestion(suggestion: dict[str, Any], athlete: dict[str, 
     candidate = suggestion.get("candidate") or {}
     kind = _PLAN_KIND.get(candidate.get("workout_type"))
     minutes = candidate.get("duration_minutes") or 0
+    coach_assigned = list(suggestion.get("coach_assigned") or [])
     if kind is None or not candidate.get("running_allowed") or minutes <= 0:
-        raise SuggestionNotSchedulable("這是休息建議，不需要排課")
+        if not coach_assigned:
+            raise SuggestionNotSchedulable("這是休息建議，不需要排課")
+        is_seek_care = candidate.get("workout_type") == "REST_AND_SEEK_CARE"
+        rest_title = (
+            "安全休息／醫療評估（取代原定課表）"
+            if is_seek_care
+            else "安全休息與伸展復健（取代原定課表）"
+        )
+        prev_label = "、".join(str(t) for t in coach_assigned[:2])
+        rest_notes = (
+            f"原定「{prev_label}」由安全分流／環境防護規則改為休息；"
+            f"{suggestion.get('label') or describe(candidate)}。"
+        )
+        day = {
+            "key": "d0",
+            "date": suggestion["date"],
+            "date_hint": None,
+            "source": f"AI 健康教練安全替代建議：{describe(candidate)}",
+            "items": [
+                {
+                    "type": "core",
+                    "kind": "core",
+                    "title": rest_title,
+                    "notes": rest_notes,
+                    "content": rest_notes,
+                }
+            ],
+            "problems": [],
+            "removed": False,
+            "edited": False,
+        }
+        return {
+            "plan": {"days": [day], "unparsed": []},
+            "athletes": [{**athlete, "selected": True}],
+            "source_text": source_text,
+            "today": today.isoformat(),
+            "from_suggestion": suggestion.get("proposal_id"),
+        }
     km = candidate.get("distance_km") or 0
+    rng = candidate.get("pace_range_s_per_km")
+    target_s = round(sum(rng) / 2) if isinstance(rng, (list, tuple)) and len(rng) == 2 else None
     block = {"reps": 1, "distance_m": round(km * 1000) if km else None, "duration_s": int(minutes * 60),
-             "target_s_per_km": None, "target_text": None, "target_mode": "exact",
+             "target_s_per_km": target_s, "target_text": None, "target_mode": "exact",
              "rest_s": None, "rest_after_s": None}
     day = {"key": "d0", "date": suggestion["date"], "date_hint": None,
            "source": f"AI 健康教練建議：{describe(candidate)}",

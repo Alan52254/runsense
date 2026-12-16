@@ -121,6 +121,11 @@ export function RunMap3D({routePoints,shape,distanceKm,locale,isLive=false,demo=
       <button type="button" aria-pressed={tilted} onClick={()=>setTilted(!tilted)}>{tilted?"3D":"2D"}</button>
       {privacy}
     </div>
+    <div className="track-tools" role="group" aria-label={en?"Map style":"地圖模式"}>
+      <button type="button" aria-pressed={!street} onClick={()=>setStreet(false)}>{en?"Trace":"軌跡"}</button>
+      <button type="button" aria-pressed={street} onClick={()=>setStreet(true)}>{en?"Streets & terrain":"街道與地形"}</button>
+      <small>{street?"OpenStreetMap · AWS":(en?"Online tiles request this area":"開啟地圖會向外部服務請求此區圖磚")}</small>
+    </div>
     {street?<Suspense fallback={<p>{en?"Loading…":"載入中…"}</p>}><Terrain points={points} colors={colors} selected={selected} tilted={tilted} en={en}/></Suspense>:
       <svg viewBox="0 0 640 300" style={{"--track-height": height+"px"} as React.CSSProperties} role="img" aria-label={en?"Projected GPS trace":"GPS 軌跡投影"}>
         {tilted && sections.map(({point:[x,y],from:[a,b],i})=><path key={i} d={["M",a,b,"L",x,y,x,y+14,a,b+14,"Z"].join(" ")} fill={"var("+colors[i]+")"} opacity=".2"/>)}
@@ -137,9 +142,6 @@ export function RunMap3D({routePoints,shape,distanceKm,locale,isLive=false,demo=
       <button type="button" onClick={()=>{if(selected===end)setCursor(0);setPlaying(!active)}}>{active?(en?"Pause":"暫停"):(en?"Replay":"回放")}</button>
       <input type="range" aria-label={en?"Route position":"路線位置"} min={0} max={end} value={selected} onChange={e=>{setCursor(Number(e.target.value));setPlaying(false)}}/>
       {tilted&&!street&&<button type="button" onClick={()=>setRotation(rotation+45)}>{en?"Rotate":"旋轉"}</button>}
-    </div>
-    <div className="track-tools"><button type="button" onClick={()=>setStreet(!street)}>{street?(en?"Trace":"軌跡"):(en?"Terrain map":"地形地圖")}</button>
-      <small>{street?"OpenStreetMap · AWS":(en?"Online tiles use this area":"開啟會向外部圖磚服務請求此區地圖")}</small>
     </div>
     {!isLive && rows.length>0 && <details><summary>{en?"Kilometre splits":"每公里配速"} · {en?"GPS estimate":"全程 GPS 估算"}</summary>
       {rows.map(row=><div className="track-summary" key={row.km}><span>{row.km.toFixed(2)} km</span><strong>{row.label}</strong></div>)}

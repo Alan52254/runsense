@@ -73,6 +73,11 @@ class TrainingPlanService:
                 easy_s_per_km=easy["s_per_km"] if easy else None,
             )
 
+    def consultation_inputs(self, tx, actor_id, day):
+        """Use the same readings and accepted facts as the Today endpoint."""
+        return (self._read_athlete_facts(tx, actor_id, ScenarioOverride(local_date=day)),
+                accepted_override_for(tx, actor_id, day))
+
     def _read_athlete_facts(
         self, tx: Connection, actor_id: uuid.UUID, override: ScenarioOverride | None
     ) -> AthleteFacts:
@@ -264,6 +269,59 @@ def _candidate_pace(item, easy_s_per_km: int | None) -> dict[str, object]:
     return paced if paced is not None else {**_NO_PACE, "segments": []}
 
 
+def _compute_pre_veto_top_pick(evaluation: ScenarioEvaluation) -> dict[str, object] | None:
+    """Counterfactual unconstrained top candidate when triage or WBGT heat vetoed running."""
+    from dataclasses import replace
+    from app.safety_triage import TriageUrgency
+
+    scenario = evaluation.scenario
+    is_triage_veto = scenario.triage_urgency in (
+        TriageUrgency.EMERGENCY,
+        TriageUrgency.PROMPT_CLINICIAN,
+    )
+    is_heat_veto = evaluation.wbgt_risk_tier in ("VERY_HIGH", "EXTREME_BLACK_FLAG")
+    if not (is_triage_veto or is_heat_veto) or not evaluation.ranked_candidates:
+        return None
+    veto_reason = (
+        f"TRIAGE_{scenario.triage_urgency.value}"
+        if is_triage_veto and scenario.triage_urgency is not None
+        else f"HEAT_{evaluation.wbgt_risk_tier}"
+    )
+    live_top = evaluation.ranked_candidates[0]
+    overrides: dict[str, object] = {}
+    if is_triage_veto:
+        overrides.update(
+            reported_body_part=None,
+            reported_severity_band=None,
+            triage_urgency=None,
+        )
+    if is_heat_veto:
+        overrides.update(
+            temperature_c=(
+                scenario.facts.climate_reference_c
+                if scenario.facts.climate_reference_c is not None
+                else 20.0
+            ),
+            humidity_pct=55.0,
+            weather_state="CACHED",
+        )
+    baseline_facts = replace(scenario.facts, **overrides)
+    cf_eval = evaluate_scenario(resolve_scenario(baseline_facts, None))
+    if not cf_eval.ranked_candidates:
+        return None
+    cf_top = cf_eval.ranked_candidates[0]
+    if cf_top.candidate_id == live_top.candidate_id and cf_top.workout_type == live_top.workout_type:
+        return None
+    return {
+        "candidate_id": cf_top.candidate_id,
+        "workout_type": cf_top.workout_type.value,
+        "duration_minutes": cf_top.duration_minutes,
+        "distance_km": cf_top.distance_km,
+        "overridden_by_rule": True,
+        "override_reason": veto_reason,
+    }
+
+
 def _serialise(
     evaluation: ScenarioEvaluation, easy_s_per_km: int | None = None
 ) -> dict[str, object]:
@@ -282,6 +340,7 @@ def _serialise(
         "confidence": evaluation.confidence,
         "reason_code": evaluation.reason_code,
         "feature_coverage": dict(evaluation.feature_coverage),
+        "pre_veto_top_pick": _compute_pre_veto_top_pick(evaluation),
         "shadow_evaluation": {
             "ranker_version": evaluation.shadow_ranker_version,
             "top_candidate_id": evaluation.shadow_top_candidate_id,
@@ -301,6 +360,10 @@ def _serialise(
             "humidity_pct": scenario.facts.humidity_pct,
             "excluded_by_time_budget": list(evaluation.excluded_by_time_budget),
             "speed_loss_pct": evaluation.speed_loss_pct,
+            "wbgt_c": evaluation.wbgt_c,
+            "wbgt_risk_tier": evaluation.wbgt_risk_tier,
+            "wbgt_speed_loss_pct": evaluation.wbgt_speed_loss_pct,
+            "pace_model": evaluation.pace_model if evaluation.wbgt_c is not None else "el_helou_prior",
             "pacing_is_extrapolated": evaluation.pacing_is_extrapolated,
         },
         "inputs": {

@@ -3,7 +3,7 @@
   "model_version": "ml-plan-ranker-xgboost-v1",
   "best_model_type": "xgboost",
   "n_features": 30,
-  "generated_at_utc": "2026-11-23T21:21:29Z",
+  "generated_at_utc": "2026-12-13T20:31:13Z",
   "feature_names": [
     "acute_load",
     "chronic_load",
@@ -40,15 +40,15 @@
     "method": "platt_top_choice",
     "xgboost": {
       "calibrator_type": "PlattCalibrator",
-      "a": 8.337865,
-      "b": -3.582324,
+      "a": 4.569784,
+      "b": -1.544708,
       "fitted": true,
       "mode": "top_choice"
     },
     "logistic_regression": {
       "calibrator_type": "PlattCalibrator",
-      "a": 3.226641,
-      "b": -2.029043,
+      "a": 6.718008,
+      "b": -3.488504,
       "fitted": true,
       "mode": "top_choice"
     }
@@ -62,171 +62,171 @@
   "results": {
     "deterministic": {
       "model_type": "DeterministicPlanRanker",
-      "mrr": 0.5787,
-      "top1_accuracy": 0.3313,
-      "top_choice_utility": 0.3313,
-      "ece": 0.0615,
-      "brier": 0.2225,
+      "mrr": 0.5388,
+      "top1_accuracy": 0.2789,
+      "top_choice_utility": 0.2789,
+      "ece": 0.1152,
+      "brier": 0.2087,
       "abstention_coverage": 1.0
     },
     "logistic_regression": {
       "model_type": "LogisticRegressionBaseline",
-      "mrr": 0.6452,
-      "top1_accuracy": 0.3528,
-      "top_choice_utility": 0.371,
-      "logloss": 0.5242,
-      "ece": 0.0812,
-      "brier": 0.2062,
-      "abstention_coverage": 0.3804,
+      "mrr": 0.7262,
+      "top1_accuracy": 0.4421,
+      "top_choice_utility": 0.5226,
+      "logloss": 0.4743,
+      "ece": 0.0803,
+      "brier": 0.1883,
+      "abstention_coverage": 0.7,
       "weights": [
-        0.036553,
-        -0.034274,
-        0.111936,
-        0.035194,
-        0.002404,
-        -0.030569,
-        -0.001487,
-        0.009302,
-        0.030293,
-        0.001513,
-        0.022463,
-        0.001949,
-        0.075239,
-        0.164742,
-        0.125975,
-        0.316205,
-        0.016868,
-        -0.002089,
-        -0.000623,
-        0.004946,
-        0.033941,
-        -0.00141,
-        -0.007743,
-        0.04936,
-        -0.317603,
-        -0.345174,
-        -0.686676,
-        -0.07038,
-        0.062304,
-        -0.073281
+        0.010676,
+        -0.014424,
+        0.049735,
+        0.012211,
+        -0.022819,
+        -0.018085,
+        -0.002112,
+        0.092474,
+        0.200584,
+        0.018202,
+        0.033026,
+        0.00194,
+        0.033498,
+        0.032563,
+        0.033025,
+        0.269866,
+        0.006163,
+        0.004111,
+        0.018777,
+        0.02558,
+        0.138785,
+        0.021495,
+        -0.017585,
+        0.062216,
+        0.003079,
+        -0.187047,
+        -0.743846,
+        -0.647845,
+        0.029986,
+        -0.548532
       ],
-      "bias": -1.171932,
+      "bias": -1.396317,
       "means": [
-        400.367539,
-        403.989467,
-        0.984172,
-        2.779253,
-        20.347044,
-        1.869537,
-        4.717866,
-        18.83928,
-        -0.09622,
-        0.885604,
-        0.057841,
-        0.046915,
+        396.753235,
+        388.235011,
+        1.020629,
+        5.95195,
+        23.708114,
+        1.838251,
+        4.70706,
+        22.612508,
+        1.399048,
+        0.908851,
+        0.104847,
+        0.0353,
         5.25,
         30.0,
         1.5,
-        0.625964,
-        0.836377,
-        7.358966,
-        0.300771,
-        66.858593,
-        3.285347,
-        341.857776,
-        151.502571,
-        4.123914,
+        0.703899,
+        2.275111,
+        6.785766,
+        0.41254,
+        69.846027,
+        4.755516,
+        342.539726,
+        150.981349,
+        4.565295,
         3.5,
-        0.163433,
-        0.938946,
-        0.236198,
-        0.34608,
-        0.492802
+        0.184665,
+        1.055848,
+        0.387371,
+        0.326396,
+        0.713327
       ],
       "stds": [
-        305.732983,
-        268.577547,
-        0.306522,
-        48.018718,
-        10.031461,
-        1.382622,
-        2.525594,
-        6.578316,
-        4.19817,
-        0.318291,
-        0.233442,
-        0.211457,
+        282.396806,
+        248.185943,
+        0.299735,
+        44.881152,
+        11.802562,
+        1.398355,
+        2.336895,
+        6.130008,
+        4.537136,
+        0.28782,
+        0.306356,
+        0.184538,
         4.145781,
         21.494185,
         1.118034,
-        0.897838,
-        3.810186,
-        1.159626,
-        0.458593,
-        12.03016,
-        2.318869,
-        34.734383,
-        9.76992,
-        1.196177,
+        0.92318,
+        4.440391,
+        1.478696,
+        0.492291,
+        11.727466,
+        2.352826,
+        38.059998,
+        8.68993,
+        1.540264,
         3.5,
-        0.391451,
-        1.819665,
-        0.4916,
-        0.829306,
-        0.568436
+        0.402442,
+        1.897961,
+        0.647254,
+        0.809356,
+        0.690246
       ]
     },
     "xgboost": {
       "model_type": "XGBClassifier",
-      "mrr": 0.8075,
-      "top1_accuracy": 0.6871,
-      "top_choice_utility": 0.6724,
-      "logloss": 0.3528,
-      "ece": 0.1262,
-      "brier": 0.176,
-      "abstention_coverage": 0.8988,
+      "mrr": 0.8144,
+      "top1_accuracy": 0.6816,
+      "top_choice_utility": 0.68,
+      "logloss": 0.3766,
+      "ece": 0.1474,
+      "brier": 0.2184,
+      "abstention_coverage": 0.9868,
       "feature_importances": {
-        "soreness_intensity_pressure": 0.1549,
-        "load_intensity_pressure": 0.0764,
-        "soreness_ord": 0.0658,
-        "triage_escalated": 0.0617,
-        "observation_days": 0.055,
-        "acute_chronic_ratio": 0.0543,
-        "chronic_load": 0.0542,
-        "candidate_distance_km": 0.046,
-        "sex_female": 0.0387,
-        "acute_load": 0.0371,
-        "avg_rpe_7d": 0.0349,
-        "candidate_duration_min": 0.0347,
-        "candidate_intensity_ord": 0.0344,
-        "days_since_last_activity": 0.0254,
-        "humidity_pct": 0.0244,
-        "load_ramp_pct": 0.0232,
-        "baseline_easy_pace_s_per_km": 0.0191,
-        "temp_c": 0.0182,
-        "temp_vs_normal_c": 0.0181,
-        "thermal_pace_pressure": 0.0173,
-        "freshness_intensity_fit": 0.0172,
-        "climate_speed_loss_pct": 0.0165,
-        "weather_actionable": 0.0158,
-        "heat_intensity_pressure": 0.0132,
-        "resting_hr_delta": 0.0114,
-        "recent_avg_hr_bpm": 0.0111,
-        "sleep_hours": 0.0109,
-        "session_count_7d": 0.0101,
-        "triage_self_care": 0.0,
+        "soreness_intensity_pressure": 0.0924,
+        "thermal_pace_pressure": 0.0863,
+        "temp_c": 0.0752,
+        "triage_escalated": 0.064,
+        "climate_speed_loss_pct": 0.0616,
+        "soreness_ord": 0.0608,
+        "candidate_intensity_ord": 0.0524,
+        "temp_vs_normal_c": 0.0522,
+        "candidate_distance_km": 0.045,
+        "candidate_duration_min": 0.0431,
+        "avg_rpe_7d": 0.0411,
+        "heat_intensity_pressure": 0.0387,
+        "sleep_hours": 0.0322,
+        "load_intensity_pressure": 0.0321,
+        "humidity_pct": 0.0273,
+        "resting_hr_delta": 0.0264,
+        "chronic_load": 0.023,
+        "acute_chronic_ratio": 0.0204,
+        "observation_days": 0.0194,
+        "acute_load": 0.0181,
+        "baseline_easy_pace_s_per_km": 0.018,
+        "load_ramp_pct": 0.0176,
+        "recent_avg_hr_bpm": 0.0137,
+        "days_since_last_activity": 0.0114,
+        "triage_self_care": 0.0113,
+        "freshness_intensity_fit": 0.0106,
+        "session_count_7d": 0.0058,
+        "weather_actionable": 0.0,
+        "sex_female": 0.0,
         "candidate_intensity_sq": 0.0
       }
     },
     "xgboost_calibrated": {
       "model_type": "XGBClassifier+PlattCalibrator",
-      "mrr": 0.8475,
-      "top1_accuracy": 0.727,
-      "top_choice_utility": 0.7375,
-      "logloss": 0.3528,
-      "ece": 0.0623,
-      "brier": 0.1597,
-      "abstention_coverage": 0.7945
+      "mrr": 0.8136,
+      "top1_accuracy": 0.6816,
+      "top_choice_utility": 0.6782,
+      "logloss": 0.3766,
+      "ece": 0.0696,
+      "brier": 0.1949,
+      "abstention_coverage": 0.9895
     }
   },
   "evaluation": {
@@ -259,25 +259,25 @@
           "n_folds": 4.0
         },
         "xgboost_raw": {
-          "top1_all": 0.3176,
-          "mrr_all": 0.5906,
-          "top_choice_utility": 0.3176,
-          "mrr": 0.5906,
+          "top1_all": 0.3348,
+          "mrr_all": 0.6032,
+          "top_choice_utility": 0.3348,
+          "mrr": 0.6032,
           "abstention_coverage": 1.0,
-          "logloss": 0.5898,
-          "brier": 0.2756,
-          "ece": 0.1994,
+          "logloss": 0.5667,
+          "brier": 0.2649,
+          "ece": 0.1984,
           "n_folds": 4.0
         },
         "xgboost_calibrated": {
-          "top1_all": 0.3154,
-          "mrr_all": 0.588,
-          "top_choice_utility": 0.3118,
-          "mrr": 0.5885,
-          "abstention_coverage": 0.9174,
-          "logloss": 0.5898,
-          "brier": 0.262,
-          "ece": 0.1755,
+          "top1_all": 0.3757,
+          "mrr_all": 0.6314,
+          "top_choice_utility": 0.3254,
+          "mrr": 0.5992,
+          "abstention_coverage": 0.7904,
+          "logloss": 0.5667,
+          "brier": 0.2138,
+          "ece": 0.1,
           "n_folds": 4.0
         }
       },
@@ -305,25 +305,25 @@
           "n_folds": 4.0
         },
         "xgboost_raw": {
-          "top1_all": 0.3184,
-          "mrr_all": 0.5906,
-          "top_choice_utility": 0.3184,
-          "mrr": 0.5906,
+          "top1_all": 0.3364,
+          "mrr_all": 0.6037,
+          "top_choice_utility": 0.3364,
+          "mrr": 0.6037,
           "abstention_coverage": 1.0,
-          "logloss": 0.5864,
-          "brier": 0.2739,
-          "ece": 0.1925,
+          "logloss": 0.5627,
+          "brier": 0.2622,
+          "ece": 0.1957,
           "n_folds": 4.0
         },
         "xgboost_calibrated": {
-          "top1_all": 0.3161,
-          "mrr_all": 0.5879,
-          "top_choice_utility": 0.3143,
-          "mrr": 0.5894,
-          "abstention_coverage": 0.9136,
-          "logloss": 0.5864,
-          "brier": 0.2628,
-          "ece": 0.175,
+          "top1_all": 0.3747,
+          "mrr_all": 0.6303,
+          "top_choice_utility": 0.3253,
+          "mrr": 0.5985,
+          "abstention_coverage": 0.7854,
+          "logloss": 0.5627,
+          "brier": 0.2139,
+          "ece": 0.0975,
           "n_folds": 4.0
         }
       }
@@ -335,47 +335,47 @@
       "gap": 2,
       "models": {
         "deterministic": {
-          "top1_all": 0.4798,
-          "mrr_all": 0.6833,
-          "top_choice_utility": 0.4798,
-          "mrr": 0.6833,
+          "top1_all": 0.3143,
+          "mrr_all": 0.5495,
+          "top_choice_utility": 0.3143,
+          "mrr": 0.5495,
           "abstention_coverage": 1.0,
-          "logloss": 0.5365,
-          "brier": 0.2591,
-          "ece": 0.1016,
+          "logloss": 0.6013,
+          "brier": 0.2176,
+          "ece": 0.087,
           "n_folds": 4.0
         },
         "logistic_regression": {
-          "top1_all": 0.5726,
-          "mrr_all": 0.77,
-          "top_choice_utility": 0.5393,
-          "mrr": 0.7521,
-          "abstention_coverage": 0.9274,
-          "logloss": 0.4774,
-          "brier": 0.2422,
-          "ece": 0.0859,
+          "top1_all": 0.4643,
+          "mrr_all": 0.6856,
+          "top_choice_utility": 0.5286,
+          "mrr": 0.7342,
+          "abstention_coverage": 0.7417,
+          "logloss": 0.4399,
+          "brier": 0.1872,
+          "ece": 0.1161,
           "n_folds": 4.0
         },
         "xgboost_raw": {
-          "top1_all": 0.8929,
-          "mrr_all": 0.9446,
-          "top_choice_utility": 0.8844,
-          "mrr": 0.9403,
-          "abstention_coverage": 0.9274,
-          "logloss": 0.197,
-          "brier": 0.1041,
-          "ece": 0.1189,
+          "top1_all": 0.8226,
+          "mrr_all": 0.9057,
+          "top_choice_utility": 0.8112,
+          "mrr": 0.8996,
+          "abstention_coverage": 0.9405,
+          "logloss": 0.2688,
+          "brier": 0.1582,
+          "ece": 0.1523,
           "n_folds": 4.0
         },
         "xgboost_calibrated": {
-          "top1_all": 0.8929,
-          "mrr_all": 0.9446,
-          "top_choice_utility": 0.8844,
-          "mrr": 0.9403,
-          "abstention_coverage": 0.9274,
-          "logloss": 0.197,
-          "brier": 0.0951,
-          "ece": 0.0368,
+          "top1_all": 0.8226,
+          "mrr_all": 0.9057,
+          "top_choice_utility": 0.8112,
+          "mrr": 0.8996,
+          "abstention_coverage": 0.9405,
+          "logloss": 0.2688,
+          "brier": 0.135,
+          "ece": 0.0585,
           "n_folds": 4.0
         }
       }
@@ -423,24 +423,24 @@
           "n_queries": 116,
           "top1_all": 0.47413793103448276,
           "mrr_all": 0.6918103448275862,
-          "top_choice_utility": 0.3,
-          "mrr": 0.5916666666666667,
-          "abstention_coverage": 0.1724137931034483,
-          "logloss": 0.5688151448282365,
-          "brier": 0.18123632154972943,
-          "ece": 0.029089803830163657,
+          "top_choice_utility": 0.45714285714285713,
+          "mrr": 0.675,
+          "abstention_coverage": 0.603448275862069,
+          "logloss": 0.5354248768358639,
+          "brier": 0.25963670881695894,
+          "ece": 0.1973979768824316,
           "subgroup_regime": {
             "established": {
               "n": 116.0,
-              "coverage": 0.1724137931034483,
-              "metric": 0.3
+              "coverage": 0.603448275862069,
+              "metric": 0.45714285714285713
             }
           },
           "subgroup_weather": {
             "actionable": {
               "n": 100.0,
-              "coverage": 0.2,
-              "metric": 0.3
+              "coverage": 0.7,
+              "metric": 0.45714285714285713
             },
             "unbacked": {
               "n": 16.0,
@@ -451,70 +451,70 @@
           "subgroup_sex": {
             "male": {
               "n": 116.0,
-              "coverage": 0.1724137931034483,
-              "metric": 0.3
+              "coverage": 0.603448275862069,
+              "metric": 0.45714285714285713
             }
           }
         },
         "xgboost_raw": {
           "n_queries": 116,
-          "top1_all": 0.27586206896551724,
-          "mrr_all": 0.5646551724137934,
-          "top_choice_utility": 0.22,
-          "mrr": 0.5291666666666669,
-          "abstention_coverage": 0.8620689655172413,
-          "logloss": 0.5629270271741376,
-          "brier": 0.2122968182061926,
-          "ece": 0.16219342308435192,
+          "top1_all": 0.39655172413793105,
+          "mrr_all": 0.6264367816091955,
+          "top_choice_utility": 0.4,
+          "mrr": 0.6297101449275363,
+          "abstention_coverage": 0.9913793103448276,
+          "logloss": 0.5365260015855566,
+          "brier": 0.24043188060926174,
+          "ece": 0.1188482502427537,
           "subgroup_regime": {
             "established": {
               "n": 116.0,
-              "coverage": 0.8620689655172413,
-              "metric": 0.22
+              "coverage": 0.9913793103448276,
+              "metric": 0.4
             }
           },
           "subgroup_weather": {
             "actionable": {
               "n": 100.0,
-              "coverage": 0.84,
-              "metric": 0.2261904761904762
+              "coverage": 1.0,
+              "metric": 0.43
             },
             "unbacked": {
               "n": 16.0,
-              "coverage": 1.0,
-              "metric": 0.1875
+              "coverage": 0.9375,
+              "metric": 0.2
             }
           },
           "subgroup_sex": {
             "male": {
               "n": 116.0,
-              "coverage": 0.8620689655172413,
-              "metric": 0.22
+              "coverage": 0.9913793103448276,
+              "metric": 0.4
             }
           }
         },
         "xgboost_calibrated": {
           "n_queries": 116,
-          "top1_all": 0.3879310344827586,
-          "mrr_all": 0.6321839080459771,
-          "top_choice_utility": 0.24242424242424243,
-          "mrr": 0.5429292929292929,
-          "abstention_coverage": 0.5689655172413793,
-          "logloss": 0.5629270271741376,
-          "brier": 0.23152854472227274,
-          "ece": 0.15169999317830168,
+          "top1_all": 0.39655172413793105,
+          "mrr_all": 0.6285919540229885,
+          "top_choice_utility": 0.39655172413793105,
+          "mrr": 0.6285919540229885,
+          "abstention_coverage": 1.0,
+          "logloss": 0.5365260015855566,
+          "brier": 0.26345153158545365,
+          "ece": 0.1732684817547337,
           "subgroup_regime": {
             "established": {
               "n": 116.0,
-              "coverage": 0.5689655172413793,
-              "metric": 0.24242424242424243
+              "coverage": 1.0,
+              "metric": 0.39655172413793105
             }
           },
           "subgroup_weather": {
             "actionable": {
               "n": 100.0,
-              "coverage": 0.5,
-              "metric": 0.26
+              "coverage": 1.0,
+              "metric": 0.43
             },
             "unbacked": {
               "n": 16.0,
@@ -525,348 +525,348 @@
           "subgroup_sex": {
             "male": {
               "n": 116.0,
-              "coverage": 0.5689655172413793,
-              "metric": 0.24242424242424243
+              "coverage": 1.0,
+              "metric": 0.39655172413793105
             }
           }
         }
       },
       "synthetic_holdout": {
         "deterministic": {
-          "n_queries": 210,
-          "top1_all": 0.4523809523809524,
-          "mrr_all": 0.6670634920634921,
-          "top_choice_utility": 0.4523809523809524,
-          "mrr": 0.6670634920634921,
+          "n_queries": 264,
+          "top1_all": 0.3522727272727273,
+          "mrr_all": 0.5915404040404041,
+          "top_choice_utility": 0.3522727272727273,
+          "mrr": 0.5915404040404041,
           "abstention_coverage": 1.0,
-          "logloss": 0.5400201675255144,
-          "brier": 0.2527090476190476,
-          "ece": 0.07052380952380892,
+          "logloss": 0.5651601470583705,
+          "brier": 0.22656780303030305,
+          "ece": 0.06632575757575809,
           "subgroup_regime": {
             "established": {
-              "n": 210.0,
+              "n": 264.0,
               "coverage": 1.0,
-              "metric": 0.4523809523809524
+              "metric": 0.3522727272727273
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 177.0,
+              "n": 238.0,
               "coverage": 1.0,
-              "metric": 0.4519774011299435
+              "metric": 0.33613445378151263
             },
             "unbacked": {
-              "n": 33.0,
+              "n": 26.0,
               "coverage": 1.0,
-              "metric": 0.45454545454545453
+              "metric": 0.5
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
+              "n": 146.0,
               "coverage": 1.0,
-              "metric": 0.45054945054945056
+              "metric": 0.3767123287671233
             },
             "male": {
-              "n": 119.0,
+              "n": 118.0,
               "coverage": 1.0,
-              "metric": 0.453781512605042
+              "metric": 0.3220338983050847
             }
           }
         },
         "logistic_regression": {
-          "n_queries": 210,
-          "top1_all": 0.2857142857142857,
-          "mrr_all": 0.569444444444444,
-          "top_choice_utility": 0.38461538461538464,
-          "mrr": 0.6554487179487178,
-          "abstention_coverage": 0.49523809523809526,
-          "logloss": 0.49959202103859274,
-          "brier": 0.22000161120864706,
-          "ece": 0.11969563673577852,
+          "n_queries": 264,
+          "top1_all": 0.42803030303030304,
+          "mrr_all": 0.6641414141414146,
+          "top_choice_utility": 0.5459183673469388,
+          "mrr": 0.7444727891156461,
+          "abstention_coverage": 0.7424242424242424,
+          "logloss": 0.44747279723153216,
+          "brier": 0.15700546766986256,
+          "ece": 0.11397603026539856,
           "subgroup_regime": {
             "established": {
-              "n": 210.0,
-              "coverage": 0.49523809523809526,
-              "metric": 0.38461538461538464
+              "n": 264.0,
+              "coverage": 0.7424242424242424,
+              "metric": 0.5459183673469388
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 177.0,
-              "coverage": 0.5084745762711864,
-              "metric": 0.3888888888888889
+              "n": 238.0,
+              "coverage": 0.7352941176470589,
+              "metric": 0.5485714285714286
             },
             "unbacked": {
-              "n": 33.0,
-              "coverage": 0.42424242424242425,
-              "metric": 0.35714285714285715
+              "n": 26.0,
+              "coverage": 0.8076923076923077,
+              "metric": 0.5238095238095238
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
-              "coverage": 0.4945054945054945,
-              "metric": 0.3333333333333333
+              "n": 146.0,
+              "coverage": 0.7054794520547946,
+              "metric": 0.5048543689320388
             },
             "male": {
-              "n": 119.0,
-              "coverage": 0.4957983193277311,
-              "metric": 0.423728813559322
+              "n": 118.0,
+              "coverage": 0.788135593220339,
+              "metric": 0.5913978494623656
             }
           }
         },
         "xgboost_raw": {
-          "n_queries": 210,
-          "top1_all": 0.9142857142857143,
-          "mrr_all": 0.9555555555555555,
-          "top_choice_utility": 0.9067357512953368,
-          "mrr": 0.9516407599309153,
-          "abstention_coverage": 0.919047619047619,
-          "logloss": 0.23676555496581528,
-          "brier": 0.15591252206376238,
-          "ece": 0.23579082847844376,
+          "n_queries": 264,
+          "top1_all": 0.8068181818181818,
+          "mrr_all": 0.8977272727272728,
+          "top_choice_utility": 0.8038461538461539,
+          "mrr": 0.8961538461538463,
+          "abstention_coverage": 0.9848484848484849,
+          "logloss": 0.30628148665999055,
+          "brier": 0.20865515376508004,
+          "ece": 0.20748693899633075,
           "subgroup_regime": {
             "established": {
-              "n": 210.0,
-              "coverage": 0.919047619047619,
-              "metric": 0.9067357512953368
+              "n": 264.0,
+              "coverage": 0.9848484848484849,
+              "metric": 0.8038461538461539
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 177.0,
-              "coverage": 0.9152542372881356,
-              "metric": 0.9135802469135802
+              "n": 238.0,
+              "coverage": 0.9831932773109243,
+              "metric": 0.7948717948717948
             },
             "unbacked": {
-              "n": 33.0,
-              "coverage": 0.9393939393939394,
-              "metric": 0.8709677419354839
+              "n": 26.0,
+              "coverage": 1.0,
+              "metric": 0.8846153846153846
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
-              "coverage": 0.9010989010989011,
-              "metric": 0.9390243902439024
+              "n": 146.0,
+              "coverage": 0.9931506849315068,
+              "metric": 0.7862068965517242
             },
             "male": {
-              "n": 119.0,
-              "coverage": 0.9327731092436975,
-              "metric": 0.8828828828828829
+              "n": 118.0,
+              "coverage": 0.9745762711864406,
+              "metric": 0.8260869565217391
             }
           }
         },
         "xgboost_calibrated": {
-          "n_queries": 210,
-          "top1_all": 0.9142857142857143,
-          "mrr_all": 0.9555555555555555,
-          "top_choice_utility": 0.9067357512953368,
-          "mrr": 0.9516407599309153,
-          "abstention_coverage": 0.919047619047619,
-          "logloss": 0.23676555496581528,
-          "brier": 0.12010083501226447,
-          "ece": 0.13466504499066595,
+          "n_queries": 264,
+          "top1_all": 0.8068181818181818,
+          "mrr_all": 0.8977272727272728,
+          "top_choice_utility": 0.8038461538461539,
+          "mrr": 0.8961538461538463,
+          "abstention_coverage": 0.9848484848484849,
+          "logloss": 0.30628148665999055,
+          "brier": 0.16473287393877722,
+          "ece": 0.10638323809489596,
           "subgroup_regime": {
             "established": {
-              "n": 210.0,
-              "coverage": 0.919047619047619,
-              "metric": 0.9067357512953368
+              "n": 264.0,
+              "coverage": 0.9848484848484849,
+              "metric": 0.8038461538461539
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 177.0,
-              "coverage": 0.9152542372881356,
-              "metric": 0.9135802469135802
+              "n": 238.0,
+              "coverage": 0.9831932773109243,
+              "metric": 0.7948717948717948
             },
             "unbacked": {
-              "n": 33.0,
-              "coverage": 0.9393939393939394,
-              "metric": 0.8709677419354839
+              "n": 26.0,
+              "coverage": 1.0,
+              "metric": 0.8846153846153846
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
-              "coverage": 0.9010989010989011,
-              "metric": 0.9390243902439024
+              "n": 146.0,
+              "coverage": 0.9931506849315068,
+              "metric": 0.7862068965517242
             },
             "male": {
-              "n": 119.0,
-              "coverage": 0.9327731092436975,
-              "metric": 0.8828828828828829
+              "n": 118.0,
+              "coverage": 0.9745762711864406,
+              "metric": 0.8260869565217391
             }
           }
         }
       },
       "combined_holdout": {
         "deterministic": {
-          "n_queries": 326,
-          "top1_all": 0.3312883435582822,
-          "mrr_all": 0.5787321063394686,
-          "top_choice_utility": 0.3312883435582822,
-          "mrr": 0.5787321063394686,
+          "n_queries": 380,
+          "top1_all": 0.2789473684210526,
+          "mrr_all": 0.5388157894736845,
+          "top_choice_utility": 0.2789473684210526,
+          "mrr": 0.5388157894736845,
           "abstention_coverage": 1.0,
-          "logloss": 0.5891565296292035,
-          "brier": 0.22253742331288345,
-          "ece": 0.06147239263803606,
+          "logloss": 0.5996396639530844,
+          "brier": 0.20866368421052633,
+          "ece": 0.11515789473684168,
           "subgroup_regime": {
             "established": {
-              "n": 326.0,
+              "n": 380.0,
               "coverage": 1.0,
-              "metric": 0.3312883435582822
+              "metric": 0.2789473684210526
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 277.0,
+              "n": 338.0,
               "coverage": 1.0,
-              "metric": 0.33574007220216606
+              "metric": 0.27514792899408286
             },
             "unbacked": {
-              "n": 49.0,
+              "n": 42.0,
               "coverage": 1.0,
-              "metric": 0.30612244897959184
+              "metric": 0.30952380952380953
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
+              "n": 146.0,
               "coverage": 1.0,
-              "metric": 0.45054945054945056
+              "metric": 0.3767123287671233
             },
             "male": {
-              "n": 235.0,
+              "n": 234.0,
               "coverage": 1.0,
-              "metric": 0.2851063829787234
+              "metric": 0.21794871794871795
             }
           }
         },
         "logistic_regression": {
-          "n_queries": 326,
-          "top1_all": 0.35276073619631904,
-          "mrr_all": 0.6129856850715756,
-          "top_choice_utility": 0.3709677419354839,
-          "mrr": 0.6451612903225807,
-          "abstention_coverage": 0.3803680981595092,
-          "logloss": 0.5242235620189569,
-          "brier": 0.20620782715823466,
-          "ece": 0.08121530668123203,
+          "n_queries": 380,
+          "top1_all": 0.4421052631578947,
+          "mrr_all": 0.6725877192982463,
+          "top_choice_utility": 0.5225563909774437,
+          "mrr": 0.7261904761904763,
+          "abstention_coverage": 0.7,
+          "logloss": 0.4743213267949598,
+          "brier": 0.18833500444108145,
+          "ece": 0.0802559509962752,
           "subgroup_regime": {
             "established": {
-              "n": 326.0,
-              "coverage": 0.3803680981595092,
-              "metric": 0.3709677419354839
+              "n": 380.0,
+              "coverage": 0.7,
+              "metric": 0.5225563909774437
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 277.0,
-              "coverage": 0.3971119133574007,
-              "metric": 0.37272727272727274
+              "n": 338.0,
+              "coverage": 0.7248520710059172,
+              "metric": 0.5224489795918368
             },
             "unbacked": {
-              "n": 49.0,
-              "coverage": 0.2857142857142857,
-              "metric": 0.35714285714285715
+              "n": 42.0,
+              "coverage": 0.5,
+              "metric": 0.5238095238095238
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
-              "coverage": 0.4945054945054945,
-              "metric": 0.3333333333333333
+              "n": 146.0,
+              "coverage": 0.7054794520547946,
+              "metric": 0.5048543689320388
             },
             "male": {
-              "n": 235.0,
-              "coverage": 0.33617021276595743,
-              "metric": 0.3924050632911392
+              "n": 234.0,
+              "coverage": 0.6965811965811965,
+              "metric": 0.5337423312883436
             }
           }
         },
         "xgboost_raw": {
-          "n_queries": 326,
-          "top1_all": 0.6871165644171779,
-          "mrr_all": 0.8164621676891616,
-          "top_choice_utility": 0.6723549488054608,
-          "mrr": 0.8074516496018203,
-          "abstention_coverage": 0.8987730061349694,
-          "logloss": 0.3528230113344207,
-          "brier": 0.17597564584450442,
-          "ece": 0.12617289221905967,
+          "n_queries": 380,
+          "top1_all": 0.6815789473684211,
+          "mrr_all": 0.8149122807017546,
+          "top_choice_utility": 0.68,
+          "mrr": 0.8144444444444446,
+          "abstention_coverage": 0.9868421052631579,
+          "logloss": 0.37656665437411063,
+          "brier": 0.21835541774909342,
+          "ece": 0.14743925843218605,
           "subgroup_regime": {
             "established": {
-              "n": 326.0,
-              "coverage": 0.8987730061349694,
-              "metric": 0.6723549488054608
+              "n": 380.0,
+              "coverage": 0.9868421052631579,
+              "metric": 0.68
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 277.0,
-              "coverage": 0.8880866425992779,
-              "metric": 0.6788617886178862
+              "n": 338.0,
+              "coverage": 0.9881656804733728,
+              "metric": 0.6856287425149701
             },
             "unbacked": {
-              "n": 49.0,
-              "coverage": 0.9591836734693877,
-              "metric": 0.6382978723404256
+              "n": 42.0,
+              "coverage": 0.9761904761904762,
+              "metric": 0.6341463414634146
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
-              "coverage": 0.9010989010989011,
-              "metric": 0.9390243902439024
+              "n": 146.0,
+              "coverage": 0.9931506849315068,
+              "metric": 0.7862068965517242
             },
             "male": {
-              "n": 235.0,
-              "coverage": 0.8978723404255319,
-              "metric": 0.5687203791469194
+              "n": 234.0,
+              "coverage": 0.9829059829059829,
+              "metric": 0.6130434782608696
             }
           }
         },
         "xgboost_calibrated": {
-          "n_queries": 326,
-          "top1_all": 0.7269938650306749,
-          "mrr_all": 0.8404907975460123,
-          "top_choice_utility": 0.7374517374517374,
-          "mrr": 0.8474903474903475,
-          "abstention_coverage": 0.7944785276073619,
-          "logloss": 0.3528230113344207,
-          "brier": 0.1597499587127582,
-          "ece": 0.06233384566587447,
+          "n_queries": 380,
+          "top1_all": 0.6815789473684211,
+          "mrr_all": 0.8155701754385967,
+          "top_choice_utility": 0.6781914893617021,
+          "mrr": 0.813608156028369,
+          "abstention_coverage": 0.9894736842105263,
+          "logloss": 0.37656665437411063,
+          "brier": 0.1948680431151311,
+          "ece": 0.06960916983392237,
           "subgroup_regime": {
             "established": {
-              "n": 326.0,
-              "coverage": 0.7944785276073619,
-              "metric": 0.7374517374517374
+              "n": 380.0,
+              "coverage": 0.9894736842105263,
+              "metric": 0.6781914893617021
             }
           },
           "subgroup_weather": {
             "actionable": {
-              "n": 277.0,
-              "coverage": 0.7653429602888087,
-              "metric": 0.7594339622641509
+              "n": 338.0,
+              "coverage": 0.9881656804733728,
+              "metric": 0.6856287425149701
             },
             "unbacked": {
-              "n": 49.0,
-              "coverage": 0.9591836734693877,
-              "metric": 0.6382978723404256
+              "n": 42.0,
+              "coverage": 1.0,
+              "metric": 0.6190476190476191
             }
           },
           "subgroup_sex": {
             "female": {
-              "n": 91.0,
-              "coverage": 0.9010989010989011,
-              "metric": 0.9390243902439024
+              "n": 146.0,
+              "coverage": 0.9931506849315068,
+              "metric": 0.7862068965517242
             },
             "male": {
-              "n": 235.0,
-              "coverage": 0.7531914893617021,
-              "metric": 0.6440677966101694
+              "n": 234.0,
+              "coverage": 0.9871794871794872,
+              "metric": 0.6103896103896104
             }
           }
         }
@@ -897,100 +897,100 @@
     }
   },
   "linear_weights": [
-    0.036553,
-    -0.034274,
-    0.111936,
-    0.035194,
-    0.002404,
-    -0.030569,
-    -0.001487,
-    0.009302,
-    0.030293,
-    0.001513,
-    0.022463,
-    0.001949,
-    0.075239,
-    0.164742,
-    0.125975,
-    0.316205,
-    0.016868,
-    -0.002089,
-    -0.000623,
-    0.004946,
-    0.033941,
-    -0.00141,
-    -0.007743,
-    0.04936,
-    -0.317603,
-    -0.345174,
-    -0.686676,
-    -0.07038,
-    0.062304,
-    -0.073281
+    0.010676,
+    -0.014424,
+    0.049735,
+    0.012211,
+    -0.022819,
+    -0.018085,
+    -0.002112,
+    0.092474,
+    0.200584,
+    0.018202,
+    0.033026,
+    0.00194,
+    0.033498,
+    0.032563,
+    0.033025,
+    0.269866,
+    0.006163,
+    0.004111,
+    0.018777,
+    0.02558,
+    0.138785,
+    0.021495,
+    -0.017585,
+    0.062216,
+    0.003079,
+    -0.187047,
+    -0.743846,
+    -0.647845,
+    0.029986,
+    -0.548532
   ],
-  "linear_bias": -1.171932,
+  "linear_bias": -1.396317,
   "linear_means": [
-    400.367539,
-    403.989467,
-    0.984172,
-    2.779253,
-    20.347044,
-    1.869537,
-    4.717866,
-    18.83928,
-    -0.09622,
-    0.885604,
-    0.057841,
-    0.046915,
+    396.753235,
+    388.235011,
+    1.020629,
+    5.95195,
+    23.708114,
+    1.838251,
+    4.70706,
+    22.612508,
+    1.399048,
+    0.908851,
+    0.104847,
+    0.0353,
     5.25,
     30.0,
     1.5,
-    0.625964,
-    0.836377,
-    7.358966,
-    0.300771,
-    66.858593,
-    3.285347,
-    341.857776,
-    151.502571,
-    4.123914,
+    0.703899,
+    2.275111,
+    6.785766,
+    0.41254,
+    69.846027,
+    4.755516,
+    342.539726,
+    150.981349,
+    4.565295,
     3.5,
-    0.163433,
-    0.938946,
-    0.236198,
-    0.34608,
-    0.492802
+    0.184665,
+    1.055848,
+    0.387371,
+    0.326396,
+    0.713327
   ],
   "linear_stds": [
-    305.732983,
-    268.577547,
-    0.306522,
-    48.018718,
-    10.031461,
-    1.382622,
-    2.525594,
-    6.578316,
-    4.19817,
-    0.318291,
-    0.233442,
-    0.211457,
+    282.396806,
+    248.185943,
+    0.299735,
+    44.881152,
+    11.802562,
+    1.398355,
+    2.336895,
+    6.130008,
+    4.537136,
+    0.28782,
+    0.306356,
+    0.184538,
     4.145781,
     21.494185,
     1.118034,
-    0.897838,
-    3.810186,
-    1.159626,
-    0.458593,
-    12.03016,
-    2.318869,
-    34.734383,
-    9.76992,
-    1.196177,
+    0.92318,
+    4.440391,
+    1.478696,
+    0.492291,
+    11.727466,
+    2.352826,
+    38.059998,
+    8.68993,
+    1.540264,
     3.5,
-    0.391451,
-    1.819665,
-    0.4916,
-    0.829306,
-    0.568436
+    0.402442,
+    1.897961,
+    0.647254,
+    0.809356,
+    0.690246
   ]
 }

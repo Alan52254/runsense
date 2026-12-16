@@ -988,3 +988,6 @@ a.btn:hover {
  .message-page .chat-panel {display:block}
  .message-page .chat-main-title span {max-width:125px}
 }
+
+.demo-room-note {color:var(--text-muted);font-size:var(--fs-12);padding:12px 16px;margin:0}
+@media(max-width:720px){ .topbar.messaging{grid-template-rows:auto;min-height:52px} }

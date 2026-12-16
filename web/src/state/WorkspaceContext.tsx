@@ -1,3 +1,6 @@
+import {useRef} from "react";
+import { resolveDisplayedTrainingLoad as chatLoad } from "../lib/trainingLoadDisplay.ts";
+import { shiftLocalDate as chatDay } from "../lib/trainingLoad.ts";
 /* oxlint-disable react/only-export-components -- provider hook intentionally shares context */
 /* The athlete's working set: activities, injury reports, consent, team
  * memberships, sessions, audit log, and the handful of preferences the
@@ -339,18 +342,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ? { ...seeded, activities: [...restored, ...seeded.activities] }
       : seeded;
   });
-
-  const sessionKey = auth?.signedInAtUtc;
-  const athleteName = auth?.athlete.name ?? "";
-  const offlineRooms = useMemo(() => {
-    if (!sessionKey || apiConfigured) return null;
-    return demoRooms({id:accountId,name:athleteName},data.today,(rows,remove)=>{
-      setData(prev=>({...prev,assignments:[...prev.assignments.filter(a=>!remove || !a.id.startsWith(remove+"-")),...rows]}));
-    });
-  }, [sessionKey,accountId,athleteName,data.today]);
-  useEffect(()=>{
-    if (!apiConfigured) setData(prev=>({...prev,assignments:prev.assignments.filter(a=>a.id.startsWith("asg_"))}));
-  },[sessionKey]);
 
   const [preferences, setPreferences] = useState<Preferences>({
     llmToneEnabled: true,
@@ -1516,6 +1507,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const myAssignedWorkouts = apiConfigured
     ? (liveMyAssignedWorkouts ?? [])
     : data.assignments.filter((a) => a.athleteId === data.athlete.id);
+
+  const chatContext = useRef({allActivities,trainingLoad,addInjuryReport});
+  chatContext.current = {allActivities,trainingLoad,addInjuryReport};
+  const sessionKey = auth?.signedInAtUtc;
+  const athleteName = auth?.athlete.name ?? "";
+  const offlineRooms = useMemo(() => {
+    if (!sessionKey || apiConfigured) return null;
+    return demoRooms({id:accountId,name:athleteName},data.today,(rows,remove)=>{
+      setData(prev=>({...prev,assignments:[...prev.assignments.filter(a=>!remove || !a.id.startsWith(remove+"-")),...rows]}));
+    },()=>{
+      const {allActivities:activities,trainingLoad:load}=chatContext.current;
+      const unit=chatLoad(activities,load,data.today).trainingLoad.units[0];
+      const runs=activities.filter(a=>a.localTrainingDate>chatDay(data.today,-28)&&a.localTrainingDate<=data.today);
+      return {loadRatio:unit?.loadRatio??null,acute:unit?.acuteLoad,chronic:unit?.chronicLoad,unit:unit?.unit,
+        activityCount:runs.length,recentActivityCount:runs.filter(a=>a.localTrainingDate>chatDay(data.today,-7)).length,
+        distanceKm:runs.reduce((sum,a)=>sum+(a.distanceKm??0),0)};
+    },p=>chatContext.current.addInjuryReport({clientMutationId:randomUUID(),localDate:data.today,
+      hasIssue:p.severity_band!=="NONE",severityBand:p.severity_band??"NONE",bodyPart:p.body_part??"",freeText:p.description}));
+  }, [sessionKey,accountId,athleteName,data.today]);
+  useEffect(()=>{
+    if (!apiConfigured) setData(prev=>({...prev,assignments:prev.assignments.filter(a=>a.id.startsWith("asg_"))}));
+  },[sessionKey]);
 
   const value: WorkspaceContextValue = {
     ...data,

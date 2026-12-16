@@ -52,7 +52,7 @@ export default function StreetTerrain({points, colors, selected, tilted, en}: {
                   }
                 : {
                     "raster-saturation": -0.8,
-                    "raster-brightness-max": 0.42,
+                    "raster-brightness-max": 0.62,
                     "raster-contrast": 0.25,
                   },
             },

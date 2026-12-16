@@ -14,7 +14,8 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.weather_pace import speed_loss_pct
+from app.heat_stress import estimate_wbgt
+from app.weather_pace import equivalent_speed_loss_pct
 from ml.feature_contract import (
     FeatureRow,
     derive_interaction_features,
@@ -75,7 +76,7 @@ def generate_synthetic_observations(
         load_sensitivity = rng.uniform(0.8, 1.8)
         heat_sensitivity = rng.uniform(0.3, 1.2)
         base_chronic = rng.uniform(180.0, 420.0)
-        usual_temp = rng.uniform(8.0, 26.0)
+        usual_temp = rng.uniform(12.0, 29.0)
         sex_female = rng.choice([0.0, 1.0])
         sex_label = "female" if sex_female >= 0.5 else "male"
         base_easy_pace = rng.uniform(270.0, 420.0)
@@ -95,14 +96,31 @@ def generate_synthetic_observations(
             ramp = (ratio - 1.0) * 100.0 + rng.gauss(0.0, 6.0)
             days_since_last = rng.choice([0, 1, 1, 2, 2, 3, 5])
             session_count_7d = max(0, min(10, int(round(rng.gauss(4.0, 1.4)))))
-            temp_c = usual_temp + rng.gauss(0.0, 4.5)
+            # Include periodic subtropical humid-heat episodes alongside seasonal swing
+            temp_c = usual_temp + (rng.uniform(2.5, 6.0) if rng.random() < 0.22 else rng.gauss(0.0, 4.5))
             temp_vs_normal = temp_c - usual_temp
             weather_actionable = 1.0 if rng.random() > 0.12 else 0.0
-            humidity_pct = min(98.0, max(25.0, rng.gauss(68.0, 15.0)))
-            climate_loss = speed_loss_pct(temp_c, sex_label)
+            humidity_pct = min(98.0, max(25.0, rng.gauss(72.0, 14.0)))
+            wbgt_est = estimate_wbgt(
+                temp_c,
+                humidity_pct,
+                wind_speed_m_s=1.4,
+                cloud_cover_pct=25.0,
+                local_hour=11.0,
+            )
+            climate_loss, _ = equivalent_speed_loss_pct(
+                wbgt_c=wbgt_est.wbgt_c,
+                temperature_c=temp_c,
+                baseline_easy_pace_s_per_km=base_easy_pace,
+                sex=sex_label,
+            )
             soreness = rng.choices([0, 1, 2, 3], weights=[5, 4, 2, 1])[0]
-            resting_hr_delta = rng.gauss(soreness * 1.5, 3.0)
-            sleep_hours = min(11.0, max(3.5, rng.gauss(7.4, 1.0)))
+            resting_hr_delta = rng.gauss(soreness * 1.5, 3.2)
+            sleep_hours = min(11.0, max(3.5, rng.gauss(7.1, 1.25)))
+            # Occasional concurrent sleep-debt + elevated resting HR recovery deficit
+            if rng.random() < 0.16:
+                sleep_hours = rng.uniform(3.8, 5.2)
+                resting_hr_delta = max(resting_hr_delta, rng.uniform(5.5, 11.5))
             easy_pace_s = min(560.0, max(210.0, base_easy_pace + (ratio - 1.0) * 12.0 + rng.gauss(0.0, 4.0)))
             recent_avg_hr = min(200.0, max(105.0, base_hr + (ratio - 1.0) * 10.0 + climate_loss * 0.6 + rng.gauss(0.0, 3.0)))
             avg_rpe_7d = min(9.5, max(1.5, 4.0 + (ratio - 1.0) * 3.0 + soreness * 0.7 + rng.gauss(0.0, 0.5)))
@@ -110,18 +128,23 @@ def generate_synthetic_observations(
             escalated = rng.random() < cfg.triage_escalation_rate
             self_care = (not escalated) and soreness >= 2 and rng.random() < 0.4
 
-            # The intensity that best fits *observable* state. This is what a
-            # de-identified model can actually learn; the per-athlete latent
-            # terms below are deliberately small so they act as realistic noise
-            # rather than the dominant signal.
-            if ratio < 1.0 and soreness == 0 and temp_vs_normal < 4.0:
-                observable_target = 3 if days_since_last >= 3 else 2
-            elif ratio < 1.15 and soreness <= 1:
-                observable_target = 2
-            elif ratio < 1.3 and soreness <= 2:
-                observable_target = 1
-            else:
+            # Observable physiological target respects WBGT thermal limits, sleep/RHR recovery
+            # deficit, female humid-heat + soreness strain, and acute load spikes.
+            wbgt_c = wbgt_est.wbgt_c
+            sleep_deficit = max(0.0, 6.0 - sleep_hours)
+            rhr_excess = max(0.0, resting_hr_delta - 4.0)
+            autonomic_strain = (sleep_hours < 5.3 and resting_hr_delta >= 5.5) or (sleep_hours < 4.5)
+
+            if wbgt_c >= 30.0 or (sleep_hours < 4.5 and resting_hr_delta >= 8.0) or (ratio >= 1.50) or soreness >= 3:
                 observable_target = 0
+            elif wbgt_c >= 28.0 or autonomic_strain or (sex_female >= 0.5 and climate_loss >= 4.0 and soreness >= 1) or ratio >= 1.30 or soreness >= 2:
+                observable_target = 1
+            elif ratio < 1.0 and soreness == 0 and temp_vs_normal < 4.0 and sleep_hours >= 7.0:
+                observable_target = 3 if days_since_last >= 3 else 2
+            elif ratio < 1.15 and soreness <= 1 and wbgt_c < 26.5:
+                observable_target = 2
+            else:
+                observable_target = 1
 
             intensities = _candidate_intensities(rng, cfg.candidates_per_day)
             candidate_utils: list[tuple[str, int, float]] = []
@@ -129,25 +152,29 @@ def generate_synthetic_observations(
                 if escalated:
                     util = 5.0 if intensity == 0 else -5.0 + rng.gauss(0.0, 0.2)
                 else:
-                    fit_term = -abs(intensity - observable_target) * 1.3
+                    fit_term = -abs(intensity - observable_target) * 1.4
                     load_term = -max(0.0, ratio - 1.05) * intensity * load_sensitivity * 1.1
-                    soreness_term = -soreness * intensity * 0.30
-                    heat_term = -max(0.0, temp_vs_normal - 2.0) * intensity * heat_sensitivity * 0.10
-                    # Sex-moderated thermal & RPE strain (El Helou thermal loss + Foster RPE)
-                    thermal_term = -climate_loss * intensity * (0.045 if sex_female >= 0.5 else 0.065)
-                    humidity_term = -max(0.0, humidity_pct - 75.0) * intensity * 0.008
+                    soreness_term = -soreness * intensity * 0.35
+                    heat_term = -max(0.0, temp_vs_normal - 2.0) * intensity * heat_sensitivity * 0.12
+                    wbgt_term = -max(0.0, wbgt_c - 26.0) * intensity * 0.45
+                    thermal_term = -climate_loss * intensity * (0.095 if sex_female >= 0.5 else 0.070)
+                    humidity_term = -max(0.0, humidity_pct - 72.0) * intensity * 0.020
+                    autonomic_scale = intensity if observable_target == 0 else max(0, intensity - 1)
+                    autonomic_term = -(sleep_deficit * 0.35 + rhr_excess * 0.12) * autonomic_scale
                     rpe_term = -max(0.0, avg_rpe_7d - 6.0) * intensity * 0.22
-                    latent_pref = -abs(intensity - preferred_intensity) * 0.20
+                    latent_pref = -abs(intensity - preferred_intensity) * 0.15
                     util = (
                         fit_term
                         + load_term
                         + soreness_term
                         + heat_term
+                        + wbgt_term
                         + thermal_term
                         + humidity_term
+                        + autonomic_term
                         + rpe_term
                         + latent_pref
-                        + rng.gauss(0.0, 0.45 * noise)
+                        + rng.gauss(0.0, 0.38 * noise)
                     )
                 candidate_utils.append((f"cand-{query_id}-{slot}", intensity, util))
 

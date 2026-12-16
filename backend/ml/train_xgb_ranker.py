@@ -573,12 +573,13 @@ def _score_model_on_rows(
 
 def _build_xgb_classifier() -> xgb.XGBClassifier:
     return xgb.XGBClassifier(
-        n_estimators=120,
+        n_estimators=150,
         max_depth=4,
-        learning_rate=0.06,
+        min_child_weight=3,
+        learning_rate=0.05,
         subsample=0.85,
         colsample_bytree=0.85,
-        reg_lambda=1.5,
+        reg_lambda=2.0,
         eval_metric="logloss",
         random_state=42,
     )
@@ -830,6 +831,9 @@ def _write_evaluation_report(
     platt_info: Mapping[str, Any],
     n_real_rows: int,
     n_synth_rows: int,
+    n_base_synth_rows: int | None = None,
+    n_stress_rows: int = 0,
+    days_per_athlete: int = 45,
 ) -> None:
     report_path.parent.mkdir(parents=True, exist_ok=True)
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -842,20 +846,46 @@ def _write_evaluation_report(
             f"{m.get('abstention_coverage', 0.0):.4f} |"
         )
 
+    m_a_summary = suite_a_gap2.get("models") or {}
+    det_top1 = float(m_a_summary.get("deterministic", {}).get("top1_all", 0.0))
+    lr_m = m_a_summary.get("logistic_regression", {})
+    lr_top1 = float(lr_m.get("top1_all", 0.0))
+    lr_sel_top1 = float(lr_m.get("top_choice_utility", 0.0))
+    lr_mrr_all = float(lr_m.get("mrr_all", 0.0))
+    lr_mrr_ans = float(lr_m.get("mrr", 0.0))
+    xgb_cal_a = m_a_summary.get("xgboost_calibrated", {})
+    xgb_top1 = float(xgb_cal_a.get("top1_all", 0.0))
+    xgb_sel_top1 = float(xgb_cal_a.get("top_choice_utility", 0.0))
+    xgb_mrr_all = float(xgb_cal_a.get("mrr_all", 0.0))
+    xgb_mrr = float(xgb_cal_a.get("mrr", 0.0))
+    comb_top1 = float(
+        (suite_d.get("combined_holdout") or {})
+        .get("xgboost_calibrated", {})
+        .get("top1_all", 0.0)
+    )
+    platt_a = platt_info.get("a")
+    platt_b = platt_info.get("b")
+    a_str = f"{platt_a:.4f}" if isinstance(platt_a, (int, float)) else "N/A"
+    b_str = f"{platt_b:.4f}" if isinstance(platt_b, (int, float)) else "N/A"
+
     lines: list[str] = [
-        "# RunSence XGBoost Plan Ranker — Offline Evaluation Report",
+        "# RunSense XGBoost Plan Ranker — Offline Evaluation Report",
         "",
         f"- **Generated (UTC)**: `{generated}`",
         "- **Feature Contract**: `ml.feature_contract.FEATURE_CONTRACT` (**30 features**)",
         "- **Model Artifact**: `backend/app/ml_models/xgb_plan_ranker.json` (`XGBClassifier`, 30 features)",
         "- **Weights & Calibration Artifact**: `backend/app/ml_models/plan_model_weights.json` (schema v2)",
-        f"- **Platt Calibration**: `fitted={platt_info.get('fitted')}`, `a={platt_info.get('a'):.4f}`, `b={platt_info.get('b'):.4f}`",
+        f"- **Platt Calibration**: `fitted={platt_info.get('fitted')}`, `a={a_str}`, `b={b_str}`",
         f"- **Abstention Policy**: `min_observation_days={DEFAULT_ABSTENTION_POLICY.min_observation_days}`, `require_chronic_load={DEFAULT_ABSTENTION_POLICY.require_chronic_load}`, `min_confidence={DEFAULT_ABSTENTION_POLICY.min_confidence}`, `model_locked={DEFAULT_ABSTENTION_POLICY.model_locked}`",
         "",
         "## 1. Executive Summary & Model Lock Readiness",
         "",
-        "This report documents the genuine forward-time evaluation of RunSence's bounded 30-feature workout plan ranker (`MLPlanRanker`) against both the reviewed rule-based baseline (`DeterministicPlanRanker`) and a 30-feature L2-regularised linear baseline (`LogisticRegressionBaseline`).",
+        "This report documents the genuine forward-time evaluation of RunSense's bounded 30-feature workout plan ranker (`MLPlanRanker`) against the random uniform baseline (`0.2500` across 4 candidate tiers), the reviewed rule-based baseline (`DeterministicPlanRanker`), and a 30-feature L2-regularised linear baseline (`LogisticRegressionBaseline`).",
         "",
+        (
+            f"- **Honest Headline Framing**: On real single-athlete Garmin CV (Suite A), `LogisticRegression` reports `top1_all={lr_top1:.4f}` (`mrr_all={lr_mrr_all:.4f}`) vs `XGBoost-Platt` `top1_all={xgb_top1:.4f}` (`mrr_all={xgb_mrr_all:.4f}`) vs random `0.2500`. On answered queries without fallback, `XGBoost-Platt` achieves selective `top_choice_utility={xgb_sel_top1:.4f}` (`mrr={xgb_mrr:.4f}`) vs `LogisticRegression` `{lr_sel_top1:.4f}` (`mrr={lr_mrr_ans:.4f}`). `DeterministicPlanRanker` Top-1 (`{det_top1:.4f}`) measures conservative guardrail disagreement rather than rule failure. Combined holdout accuracy (`{comb_top1:.4f}`) blends real and synthetic slices and must be separated from real-athlete reporting."
+        ),
+        "- **Label Semantics (`observed_intensity`)**: Real labels represent retrospective athlete imitation (`observed_intensity`), not prospective health or performance outcomes.",
         "- **Bounded Architecture Preserved**: Rules and safety triage generate/constrain the candidate ladder first; the ML ranker only reorders supplied candidates and abstains (`TRIAGE_OVERRIDE`, `INSUFFICIENT_OBSERVATIONS`, `NO_CHRONIC_LOAD`, `LOW_CONFIDENCE`) back to deterministic gentlest-first ordering.",
         "- **Zero Target Leakage**: All Garmin historical features (`acute_load`, `chronic_load`, `load_ramp_pct`, `session_count_7d`, `avg_rpe_7d`, `baseline_easy_pace_s_per_km`, `recent_avg_hr_bpm`, and outdoor `minTemperature` in `[day-3, day-1]`) enforce strict pre-decision causality (`< day`).",
         "- **Governance Guardrail**: Per `docs/research/xgboost-running-training-evidence.md`, `winner_declared` remains `False` until prospective multi-athlete accepted-plan outcome trials validate clinical superiority.",
@@ -871,13 +901,15 @@ def _write_evaluation_report(
             f"  - Wellness streams loaded in-memory: `{garmin_stats.rhr_days_loaded}` `UDSFile` RHR days, `{garmin_stats.sleep_days_loaded}` confirmed `sleepData` nights.",
         ])
     suite_b_groups = suite_b.get("n_groups", 24)
+    cal_days = garmin_stats.total_calendar_days if garmin_stats is not None else suite_a_gap2.get("n_queries", 0)
+    base_synth_desc = f"{n_base_synth_rows} ml.synthetic + {n_stress_rows} stress-cohort" if n_base_synth_rows is not None else f"{n_synth_rows}"
     lines.extend([
-        f"- **Synthetic Multi-Athlete Cohort (`ml.synthetic`)**: `{n_synth_rows}` rows in combined training (`{suite_b_groups}` athletes × `45` days × `4` candidates/day in Suite B CV).",
+        f"- **Synthetic Cohorts (`ml.synthetic` + `ml.runner_stress_scenarios`)**: `{n_synth_rows}` rows in combined training ({base_synth_desc}); `{suite_b_groups}` `ml.synthetic` athletes × `{days_per_athlete}` days in Suite B CV.",
         "- **PII Exclusion**: Archive parsed strictly in-memory via `zipfile.ZipFile`; `customer.json`, `user_contact.json`, names, emails, and GPS coordinates are never read, stored, or emitted. Every row passes `ml.feature_contract.validate_row`.",
         "",
         "## 3. Zero-Leakage Splitting & Calibration Protocol",
         "",
-        f"- Real Garmin (`N=1`, 589 days) and Synthetic Multi-Athlete (`N={suite_b_groups}`, 45 days) are evaluated in **separate** `athlete_grouped_forward_splits(..., n_splits=4, gap=2)` suites so 589-day real data never starves 45-day synthetic test folds.",
+        f"- Real Garmin (`N=1`, {cal_days} days) and Synthetic Multi-Athlete (`N={suite_b_groups}`, {days_per_athlete} days) are evaluated in **separate** `athlete_grouped_forward_splits(..., n_splits=4, gap=2)` suites so multi-year real data never starves synthetic test folds.",
         "- Every split passes `ml.splits.assert_forward_time(..., gap=2)` (and `gap=7` sensitivity on Suite A).",
         "- Within each training fold (and the combined holdout train window), `PlattCalibrator` is fitted strictly on the held-out temporal tail (`calib_fraction=0.25`) of the training window over top-choice normalized probabilities.",
         "",
@@ -977,8 +1009,10 @@ def _write_evaluation_report(
 
     # Subgroup highlight from last fold of Suite B (multi-athlete sex & weather)
     lines.extend(["", "### Subgroup Breakdown (Suite B Latest Fold — Sex & Weather)", ""])
-    if suite_b.get("per_fold"):
-        last_b = suite_b["per_fold"][-1]["xgboost_calibrated"]
+    per_fold_b = suite_b.get("per_fold") or []
+    last_fold_b = per_fold_b[-1] if per_fold_b else {}
+    last_b = last_fold_b.get("xgboost_calibrated") if isinstance(last_fold_b, Mapping) else None
+    if isinstance(last_b, Mapping):
         for sg_name in ("subgroup_weather", "subgroup_sex"):
             sg = last_b.get(sg_name, {})
             lines.append(f"- **`{sg_name}`**: `{json.dumps(sg)}`")
@@ -1052,7 +1086,9 @@ def train_and_save(
     )
     real_rows = [*db_rows, *garmin_rows]
 
-    synth_rows_raw = generate_synthetic_observations(
+    from ml.runner_stress_scenarios import generate_runner_problem_cohort
+
+    base_synth = generate_synthetic_observations(
         SyntheticConfig(
             n_athletes=n_synthetic_athletes,
             days_per_athlete=days_per_athlete,
@@ -1060,6 +1096,14 @@ def train_and_save(
             seed=seed,
         )
     )
+    stress_cohort = generate_runner_problem_cohort(
+        n_athletes=max(18, n_synthetic_athletes // 2),
+        days_per_athlete=min(days_per_athlete, 24),
+        seed=seed + 101,
+        start_group=max((r.group for r in base_synth), default=-1) + 1,
+        start_query_id=max((r.query_id for r in base_synth), default=-1) + 1,
+    )
+    synth_rows_raw = [*base_synth, *stress_cohort.rows]
     group_offset = max((r.group for r in real_rows), default=-1) + 1
     query_offset = max((r.query_id for r in real_rows), default=-1) + 1
     synth_rows = [
@@ -1310,6 +1354,9 @@ def train_and_save(
             platt_info=xgb_cal_dict,
             n_real_rows=len(real_rows),
             n_synth_rows=len(synth_rows),
+            n_base_synth_rows=len(base_synth),
+            n_stress_rows=len(stress_cohort.rows),
+            days_per_athlete=days_per_athlete,
         )
 
     return DatasetSummary(

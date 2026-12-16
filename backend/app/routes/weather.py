@@ -8,11 +8,19 @@ from sqlalchemy import Connection, text
 from app.climate_normals import MonthNormal, get_climate_normal
 from app.db import actor_transaction, get_connection
 from app.diurnal_temperature import estimate_temperature_at_hour, unix_timestamp_to_local_hour
+from app.heat_stress import estimate_wbgt
 from app.providers import CurrentActorProvider
 from app.routes.activities import get_current_actor_provider
 from app.schemas import SegmentTemperatureEstimate, TimeOfDayTemperatureEstimate, WeatherResponse
 from app.weather_client import fetch_live_weather
-from app.weather_pace import acclimatization_multiplier, speed_loss_pct, speed_loss_pct_relative_to_normal
+from app.weather_forecast import HourlyForecast, fetch as fetch_hourly_forecast
+from app.weather_pace import (
+    acclimatization_multiplier,
+    speed_loss_pct,
+    speed_loss_pct_relative_to_normal,
+    wbgt_speed_loss_pct,
+    wbgt_speed_loss_pct_relative_to_normal,
+)
 
 router = APIRouter()
 
@@ -130,31 +138,41 @@ def _time_of_day_estimates(
     anomaly: float,
     sex: str | None,
     reference_c: float,
+    *,
+    local_day: datetime,
+    fallback_humidity_pct: float,
+    wind_speed_m_s: float | None = None,
+    cloud_cover_pct: float | None = None,
+    hourly_forecast: HourlyForecast | None = None,
+    reference_wbgt_c: float | None = None,
 ) -> list[TimeOfDayTemperatureEstimate]:
-    """Estimate temperature (and its pace impact) at a few representative
-    hours today, without a forecast API call -- see app/diurnal_temperature.py.
-    The climatological curve is anchored to today's real reading via
-    `anomaly` (actual minus climatological-now, computed once in
-    _build_response): whatever gap exists between "what the curve says it
-    should be right now" and "what it actually is right now" gets carried
-    across the whole day, so an anomalously hot or cold day still shows up
-    in the morning/evening estimates instead of pure climatology
-    pretending today is a typical day.
-
-    Each slot's speed_loss_pct compares that slot's *predicted* temperature
-    against `reference_c` -- the SAME fixed reference used everywhere else
-    in this module (see _REFERENCE_RUN_HOUR), not that slot's own normal.
-    Comparing each hour to its own normal would make every slot read as
-    "0% unusual" on an ordinary day regardless of hour, which defeats the
-    purpose of showing three different slots at all: a runner comparing
-    morning/midday/evening needs to see that midday is genuinely hotter
-    than the evening the pace assumes, not just whether today is typical
-    for whichever hour they're looking at.
-    """
+    """Estimate temperature, hourly humidity, WBGT, and pace impact at morning/midday/evening."""
     estimates = []
     for label, hour in _TIME_OF_DAY_HOURS:
         estimated_temp, relative_pct = _predicted_temperature_and_pct(
             hour, normal, sunrise_hour, sunset_hour, anomaly, reference_c, sex
+        )
+        slot_humidity = fallback_humidity_pct
+        slot_wind = wind_speed_m_s
+        if hourly_forecast is not None:
+            fc = hourly_forecast.at(local_day.date(), int(hour))
+            if fc is not None:
+                _fc_t, fc_rh, fc_wind_kmh = fc
+                if fc_rh is not None:
+                    slot_humidity = float(fc_rh)
+                if fc_wind_kmh is not None:
+                    slot_wind = float(fc_wind_kmh) / 3.6
+        slot_wbgt = estimate_wbgt(
+            estimated_temp,
+            slot_humidity,
+            wind_speed_m_s=slot_wind,
+            cloud_cover_pct=cloud_cover_pct,
+            local_hour=hour,
+        )
+        slot_wbgt_loss = (
+            wbgt_speed_loss_pct_relative_to_normal(slot_wbgt.wbgt_c, reference_wbgt_c, sex=sex)
+            if reference_wbgt_c is not None
+            else wbgt_speed_loss_pct(slot_wbgt.wbgt_c, sex=sex)
         )
         estimates.append(
             TimeOfDayTemperatureEstimate(
@@ -162,6 +180,10 @@ def _time_of_day_estimates(
                 hour=int(hour),
                 temperature_c=round(estimated_temp, 1),
                 speed_loss_pct=relative_pct,
+                humidity_pct=round(slot_humidity, 1),
+                wbgt_c=slot_wbgt.wbgt_c,
+                wbgt_risk_tier=slot_wbgt.risk_tier.value,
+                wbgt_speed_loss_pct=slot_wbgt_loss,
             )
         )
     return estimates
@@ -231,6 +253,10 @@ def _build_response(
     utc_offset_seconds: int | None,
     now: datetime,
     segment_offsets_min: list[float],
+    *,
+    wind_speed_m_s: float | None = None,
+    cloud_cover_pct: float | None = None,
+    hourly_forecast: HourlyForecast | None = None,
 ) -> WeatherResponse:
     unadjusted_pct = speed_loss_pct(temperature_c, sex)
 
@@ -245,14 +271,23 @@ def _build_response(
     reference_c: float | None = None
     time_of_day: list[TimeOfDayTemperatureEstimate] = []
     segments: list[SegmentTemperatureEstimate] = []
+
+    current_hour_for_wbgt: float | None = None
+    if utc_offset_seconds is not None:
+        current_hour_for_wbgt = unix_timestamp_to_local_hour(int(now.timestamp()), utc_offset_seconds)
+
+    wbgt_now = estimate_wbgt(
+        temperature_c,
+        humidity_pct,
+        wind_speed_m_s=wind_speed_m_s,
+        cloud_cover_pct=cloud_cover_pct,
+        local_hour=current_hour_for_wbgt,
+    )
+    wbgt_loss_abs = wbgt_speed_loss_pct(wbgt_now.wbgt_c, sex=sex)
+    wbgt_loss_rel = wbgt_loss_abs
+    pace_model_name = "ely_wbgt_with_el_helou_prior"
+
     if normal is not None:
-        # Default to the flat monthly mean when sun-time data isn't
-        # available yet (e.g. a cache row written before sun times were
-        # tracked); prefer the climatological normal for the assumed
-        # reference run hour whenever possible -- see _REFERENCE_RUN_HOUR
-        # and speed_loss_pct_relative_to_normal's docstring for why a flat
-        # mean misrepresents both an ordinary evening and an ordinary
-        # midday.
         reference_c = normal.mean_c
         sunrise_hour = sunset_hour = current_hour = None
         if utc_offset_seconds is None:
@@ -270,12 +305,35 @@ def _build_response(
         adjusted_pct = round(unadjusted_pct * acclimatization_multiplier(temperature_c, reference_c), 2)
         relative_to_normal_pct = speed_loss_pct_relative_to_normal(temperature_c, reference_c, sex)
 
+        ref_humidity = 75.0 if city.strip().lower() not in {"london", "倫敦"} else 65.0
+        ref_wbgt = estimate_wbgt(
+            reference_c,
+            ref_humidity,
+            wind_speed_m_s=wind_speed_m_s,
+            cloud_cover_pct=cloud_cover_pct,
+            local_hour=_REFERENCE_RUN_HOUR,
+        ).wbgt_c
+        wbgt_loss_rel = wbgt_speed_loss_pct_relative_to_normal(wbgt_now.wbgt_c, ref_wbgt, sex=sex)
+
         if sunrise_hour is not None and sunset_hour is not None and current_hour is not None:
             climatological_now = estimate_temperature_at_hour(
                 current_hour, sunrise_hour, sunset_hour, normal.low_c, normal.high_c
             )
             anomaly = temperature_c - climatological_now
-            time_of_day = _time_of_day_estimates(normal, sunrise_hour, sunset_hour, anomaly, sex, reference_c)
+            time_of_day = _time_of_day_estimates(
+                normal,
+                sunrise_hour,
+                sunset_hour,
+                anomaly,
+                sex,
+                reference_c,
+                local_day=local_now,
+                fallback_humidity_pct=humidity_pct,
+                wind_speed_m_s=wind_speed_m_s,
+                cloud_cover_pct=cloud_cover_pct,
+                hourly_forecast=hourly_forecast,
+                reference_wbgt_c=ref_wbgt,
+            )
             if segment_offsets_min:
                 segments = _segment_estimates(
                     normal, sunrise_hour, sunset_hour, current_hour, anomaly, sex, reference_c, segment_offsets_min
@@ -294,6 +352,13 @@ def _build_response(
         climate_normal_reference_c=reference_c,
         time_of_day_estimates=time_of_day,
         segment_estimates=segments,
+        wbgt_c=wbgt_now.wbgt_c,
+        wbgt_uncertainty_c=wbgt_now.uncertainty_c,
+        wbgt_is_estimated=wbgt_now.is_estimated,
+        wbgt_risk_tier=wbgt_now.risk_tier.value,
+        wbgt_speed_loss_pct=wbgt_loss_abs,
+        wbgt_speed_loss_pct_relative_to_normal=wbgt_loss_rel,
+        pace_model=pace_model_name,
     )
 
 
@@ -342,6 +407,10 @@ def get_weather(
     # Execute external HTTP fetch outside any open database transaction (ADR-0004).
     live = fetch_live_weather(city)
     if live is not None:
+        try:
+            hourly = fetch_hourly_forecast(city)
+        except Exception:
+            hourly = None
         with actor_transaction(conn, actor_id_raw) as tx:
             tx.execute(
                 _UPSERT_CACHE,
@@ -368,6 +437,9 @@ def get_weather(
             live.utc_offset_seconds,
             now,
             offsets,
+            wind_speed_m_s=getattr(live, "wind_speed_m_s", None),
+            cloud_cover_pct=getattr(live, "cloud_cover_pct", None),
+            hourly_forecast=hourly,
         )
 
     if cache_row is not None and now - cache_row.fetched_at < _STALE_WINDOW:

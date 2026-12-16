@@ -24,6 +24,8 @@ from typing import Any, Callable, Mapping, Sequence
 from sqlalchemy import Connection, text
 
 from app.plan_scenario import urgency_from_severity_band
+from app import coach_intent
+from app.plan_scenario import ScenarioOverride
 from app.react_coach import AgentSecurityEnvelope
 from app.training_plan_service import TrainingPlanService
 
@@ -98,9 +100,17 @@ def observe_athlete_status(
     }
 
 
-def recommend_workout_plan(conn: Connection, athlete_id: uuid.UUID) -> dict[str, Any]:
+def recommend_workout_plan(conn: Connection, athlete_id: uuid.UUID, question: str = "") -> dict[str, Any]:
     """Run TrainingPlanService (deterministic + XGBoost shadow/ML ranker)."""
-    return TrainingPlanService(conn).get_today(athlete_id)
+    minutes = coach_intent.minutes(question)
+    severity = coach_intent.severity(question)
+    if minutes is not None and not 1 <= minutes <= 600:
+        return {"candidates": []}
+    if minutes is None and not severity:
+        return TrainingPlanService(conn).get_today(athlete_id)
+    return TrainingPlanService(conn).evaluate(athlete_id, ScenarioOverride(
+        available_minutes=minutes, reported_severity_band=severity,
+        reported_body_part=coach_intent.area(question) if severity else None))
 
 
 def _format_status_observation(status: Mapping[str, Any]) -> str:
@@ -166,8 +176,10 @@ def build_plan_card_from_recommendation(
     if not top.get("running_allowed") or wtype in {"REST_DAY", "REST_AND_SEEK_CARE"}:
         return None
 
-    dur = int(top.get("duration_minutes") or 30)
-    dist_km = float(top.get("distance_km") or 5.0)
+    dur = int(top.get("duration_minutes") or 0)
+    if dur <= 0:
+        return None
+    dist_km = 0 if coach_intent.minutes(source_text) is not None else float(top.get("distance_km") or 0)
     pace_s = top.get("target_pace_s_per_km")
     pace_txt = f"{int(pace_s // 60)}:{int(pace_s % 60):02d}/km" if pace_s else None
     kind = _WORKOUT_KIND_MAP.get(wtype, "easy")
@@ -290,7 +302,9 @@ def run_react_agent(
             trace=(step,),
         )
 
-    envelope = AgentSecurityEnvelope.from_inputs(message=question)
+    envelope = AgentSecurityEnvelope.from_inputs(message=question, severity_band=coach_intent.severity(question))
+    if coach_intent.private_request(question):
+        return AgentOutcome(reply_text=envelope.enforce_on_reply("不能查詢他人的私人訓練資料。"), trace=())
     trace: list[ReactStep] = []
     status_data: dict[str, Any] | None = None
     plan_data: dict[str, Any] | None = None
@@ -328,7 +342,8 @@ def run_react_agent(
             trace.append(ReactStep(step=idx, thought=thought, action=action, observation=obs))
         elif action == "recommend_workout_plan":
             thought = llm_thought or "結合選手目前狀態，呼叫訓練課表排序器（含 XGBoost 評估）取得今日最佳課表。"
-            plan_data = recommend_plan_fn(athlete_id)
+            plan_data = dict(recommend_plan_fn(athlete_id))
+            plan_data["candidates"] = coach_intent.constrained_candidates(plan_data.get("candidates") or [], question)
             obs = _format_plan_observation(plan_data)
             trace.append(ReactStep(step=idx, thought=thought, action=action, observation=obs))
         else:
@@ -337,6 +352,8 @@ def run_react_agent(
     status_summary = _format_status_observation(status_data or {})
     plan_summary = _format_plan_observation(plan_data or {})
 
+    if coach_intent.minutes(question) is not None or coach_intent.severity(question):
+        plan_summary = coach_intent.describe_plan({"plan_evaluation": plan_data}, question)
     card_payload: dict[str, Any] | None = None
     if envelope.running_allowed and want_draft and plan_data is not None and athletes_for_card:
         card_payload = build_plan_card_from_recommendation(
