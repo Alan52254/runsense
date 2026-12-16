@@ -33,6 +33,7 @@ class SafetyTriageInput:
     hot_swollen_joint_with_fever: bool
     collapse_confusion_or_extreme_heat_illness: bool = False
     localized_bone_pain_worse_with_weight_bearing: bool = False
+    wbgt_c: float | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,49 @@ class TriageDecision:
     matched_rule_ids: tuple[str, ...]
     running_allowed: bool
     immediate_next_step: str
+
+
+def _append_wbgt_rules(rules: list[str], wbgt_c: float | None) -> list[str]:
+    if wbgt_c is None:
+        return rules
+    if wbgt_c >= 30.0:
+        return [*rules, "HEAT_BLACK_FLAG_WBGT_30"]
+    if wbgt_c >= 28.0:
+        return [*rules, "HEAT_RED_FLAG_WBGT_28"]
+    return rules
+
+
+def assess_wbgt_triage(wbgt_c: float | None) -> TriageDecision | None:
+    """World Athletics / IOC 2023 deterministic WBGT environmental threshold check.
+
+    Returns a hard stop decision at Black Flag WBGT >= 30.0 C, an environmental
+    intensity-cap notice at 28.0-29.9 C, and None below 28.0 C.
+    """
+    if wbgt_c is None:
+        return None
+    if wbgt_c >= 30.0:
+        return TriageDecision(
+            urgency=TriageUrgency.PROMPT_CLINICIAN,
+            rule_version=RULE_VERSION,
+            matched_rule_ids=("HEAT_BLACK_FLAG_WBGT_30",),
+            running_allowed=False,
+            immediate_next_step=(
+                f"環境綜合溫度熱指數（WBGT）達 {wbgt_c:.1f}°C（黑旗極高風險 ≥30°C），"
+                "請取消或延後戶外訓練，改採室內或完全降溫恢復。"
+            ),
+        )
+    if wbgt_c >= 28.0:
+        return TriageDecision(
+            urgency=TriageUrgency.SELF_CARE_NEXT_STEP,
+            rule_version=RULE_VERSION,
+            matched_rule_ids=("HEAT_RED_FLAG_WBGT_28",),
+            running_allowed=True,
+            immediate_next_step=(
+                f"環境 WBGT 達 {wbgt_c:.1f}°C（紅旗警戒 28–30°C），請取消高強度間歇，"
+                "下調強度並頻繁補水降溫。"
+            ),
+        )
+    return None
 
 
 def assess_safety_triage(triage_input: SafetyTriageInput) -> TriageDecision:
@@ -59,7 +103,7 @@ def assess_safety_triage(triage_input: SafetyTriageInput) -> TriageDecision:
         return TriageDecision(
             urgency=TriageUrgency.EMERGENCY,
             rule_version=RULE_VERSION,
-            matched_rule_ids=tuple(matched_rules),
+            matched_rule_ids=tuple(_append_wbgt_rules(matched_rules, triage_input.wbgt_c)),
             running_allowed=False,
             immediate_next_step="停止跑步並立即尋求緊急醫療協助。",
         )
@@ -82,15 +126,27 @@ def assess_safety_triage(triage_input: SafetyTriageInput) -> TriageDecision:
         return TriageDecision(
             urgency=TriageUrgency.PROMPT_CLINICIAN,
             rule_version=RULE_VERSION,
-            matched_rule_ids=tuple(prompt_clinician_rules),
+            matched_rule_ids=tuple(_append_wbgt_rules(prompt_clinician_rules, triage_input.wbgt_c)),
             running_allowed=False,
             immediate_next_step="停止跑步，並儘快由合格醫療專業人員評估。",
         )
 
+    base_rules = _append_wbgt_rules([], triage_input.wbgt_c)
+    if triage_input.wbgt_c is not None and triage_input.wbgt_c >= 30.0:
+        return TriageDecision(
+            urgency=TriageUrgency.PROMPT_CLINICIAN,
+            rule_version=RULE_VERSION,
+            matched_rule_ids=tuple(base_rules),
+            running_allowed=False,
+            immediate_next_step=(
+                f"環境綜合溫度熱指數（WBGT）達 {triage_input.wbgt_c:.1f}°C（黑旗極高風險 ≥30°C），"
+                "請停止戶外跑步並觀察身體狀況。"
+            ),
+        )
     return TriageDecision(
         urgency=TriageUrgency.SELF_CARE_NEXT_STEP,
         rule_version=RULE_VERSION,
-        matched_rule_ids=(),
+        matched_rule_ids=tuple(base_rules),
         running_allowed=False,
         immediate_next_step="先停止本次跑步並持續觀察症狀。",
     )
@@ -110,10 +166,10 @@ def assess_safety_triage_text(
     def mentions(*phrases: str) -> bool:
         return any(phrase.casefold() in text for phrase in phrases)
 
-    unable_to_bear_weight = mentions("無法負重", "不能負重", "無法走路", "不能走路")
+    unable_to_bear_weight = mentions("無法承重", "不能承重", "無法負重", "不能負重", "無法走路", "不能走路")
     visible_deformity = mentions("明顯變形", "肢體變形", "關節變形")
     uncontrolled_bleeding = mentions("大量出血", "血流不止", "止不住血")
-    chest_or_breathing = mentions("胸痛", "胸悶", "呼吸困難", "喘不過氣")
+    chest_or_breathing = mentions("胸痛", "胸口痛", "胸口疼", "胸部疼痛", "胸悶", "呼吸困難", "喘不過氣")
     new_neurological = mentions("突然麻木", "新出現麻木", "突然無力", "單側無力")
     head_injury = mentions("撞到頭", "頭部撞擊", "頭部受傷") and mentions(
         "昏迷", "意識混亂", "視線模糊", "嘔吐"

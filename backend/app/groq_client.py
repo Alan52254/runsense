@@ -19,6 +19,8 @@ from typing import Any
 
 import httpx
 
+from app import privacy_mode
+
 logger = logging.getLogger("app.groq_client")
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -29,6 +31,8 @@ class GroqUnavailable(RuntimeError):
 
 
 def api_key() -> str | None:
+    if privacy_mode.local_only():
+        return None
     key = os.environ.get("GROQ_API_KEY", "")
     return key if key.startswith("gsk_") else None
 

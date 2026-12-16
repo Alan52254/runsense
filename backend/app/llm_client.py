@@ -17,7 +17,7 @@ from typing import Any, Iterator, Literal, Mapping
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from app import personas
+from app import personas, privacy_mode
 from app.coach_providers import (
     ProviderRefused,
     configured_coach_provider,
@@ -28,7 +28,7 @@ logger = logging.getLogger("app.llm_client")
 _TIMEOUT_SECONDS = 8.0
 _DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
 COACH_UNAVAILABLE_MESSAGE = (
-    "雲端健康教練目前無法回覆。你的既有課表與固定安全分流結果都不會因此改變；"
+    "健康教練目前無法回覆。你的既有課表與固定安全分流結果都不會因此改變；"
     "請稍後再試。若症狀持續、加劇或出現警訊，請停止運動並尋求合格醫療專業人員協助。"
 )
 
@@ -54,7 +54,7 @@ def select_tone_variant(adjustment_reason_code: str, load_trend_direction: str) 
 
     # 1. Try Groq API first if key provided
     groq_api_key = os.environ.get("GROQ_API_KEY")
-    if groq_api_key and groq_api_key.startswith("gsk_"):
+    if groq_api_key and groq_api_key.startswith("gsk_") and not privacy_mode.local_only():
         try:
             resp = httpx.post(
                 "https://api.groq.com/openai/v1/chat/completions",
@@ -432,6 +432,7 @@ class ProviderStatus:
     provider: str | None = None
     model: str | None = None
     detail: str | None = None
+    privacy_mode: privacy_mode.PrivacyMode = "cloud"
 
 
 @dataclass(frozen=True)
@@ -444,6 +445,11 @@ class CoachTurn:
 
 def provider_status(timeout_seconds: float = 4.0) -> ProviderStatus:
     """Answer 'can this process reach the coach?' without asking a question."""
+    status = _probe_provider(timeout_seconds)
+    return replace(status, privacy_mode=privacy_mode.current())
+
+
+def _probe_provider(timeout_seconds: float) -> ProviderStatus:
     provider = configured_coach_provider()
     if not provider.is_configured():
         return ProviderStatus(

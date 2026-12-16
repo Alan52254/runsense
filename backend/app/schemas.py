@@ -95,6 +95,11 @@ class TrainingLoadPointResponse(BaseModel):
     schema_version: int
     computed_at: datetime
     input_snapshot_hash: str
+    uncoupled_chronic_load: float | None = None
+    uncoupled_acwr: float | None = None
+    foster_monotony: float | None = None
+    foster_strain: float | None = None
+    acwr_warmup_complete: bool = False
 
 
 class TrainingLoadSeriesResponse(BaseModel):
@@ -150,6 +155,10 @@ class TimeOfDayTemperatureEstimate(BaseModel):
     # a bigger number here means "actually running at this hour costs more
     # than the pace assumes", not "this hour is unusual for itself".
     speed_loss_pct: float
+    humidity_pct: float | None = None
+    wbgt_c: float | None = None
+    wbgt_risk_tier: str | None = None
+    wbgt_speed_loss_pct: float | None = None
 
 
 class SegmentTemperatureEstimate(BaseModel):
@@ -220,14 +229,15 @@ class WeatherResponse(BaseModel):
     # climate_normal_temperature_c.
     climate_normal_reference_c: float | None
     time_of_day_estimates: list[TimeOfDayTemperatureEstimate] = Field(default_factory=list)
-    # One entry per requested `segment_offsets_min` query value (same order,
-    # not deduplicated) -- lets a client ask "what will the temperature/pace
-    # impact be `offset_min` minutes from now", e.g. for each block of a
-    # multi-segment workout as it actually unfolds in time, rather than only
-    # the three fixed time_of_day_estimates slots. Empty when no offsets were
-    # requested, or under the same no-climate-normal/no-sun-time conditions
-    # that empty time_of_day_estimates.
     segment_estimates: list[SegmentTemperatureEstimate] = Field(default_factory=list)
+    # Physical WBGT (Liljegren 2008) & Ely (2007) humid-heat primary fields
+    wbgt_c: float | None = None
+    wbgt_uncertainty_c: float | None = None
+    wbgt_is_estimated: bool = True
+    wbgt_risk_tier: str | None = None
+    wbgt_speed_loss_pct: float | None = None
+    wbgt_speed_loss_pct_relative_to_normal: float | None = None
+    pace_model: str = "el_helou_prior"
 
 
 class WorkoutSegmentResponse(BaseModel):

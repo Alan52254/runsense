@@ -15,7 +15,8 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Sequence
+import math
+from typing import Mapping, Sequence
 
 TRAINING_LOAD_ALGORITHM_VERSION = "tl-v1"
 TRAINING_LOAD_SCHEMA_VERSION = 1
@@ -47,6 +48,11 @@ class DailyTrainingLoad:
     algorithm_version: str
     schema_version: int
     input_snapshot_hash: str
+    uncoupled_chronic_load: Decimal | None = None
+    uncoupled_acwr: Decimal | None = None
+    foster_monotony: Decimal | None = None
+    foster_strain: Decimal | None = None
+    acwr_warmup_complete: bool = False
 
 
 def _money(value: Decimal) -> Decimal:
@@ -106,6 +112,50 @@ def _snapshot_hash(
         snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def compute_uncoupled_and_foster_metrics(
+    daily_loads_by_date: Mapping[date, Decimal | float],
+    *,
+    point_date: date,
+    acute_load: Decimal | float,
+    observation_days: int,
+) -> tuple[Decimal | None, Decimal | None, Decimal | None, Decimal | None, bool]:
+    """Compute uncoupled 28d ACWR and 7d Foster monotony/strain from daily totals."""
+    chronic_start = point_date - timedelta(days=27)
+    acute_start = point_date - timedelta(days=6)
+    acute_dec = _money(Decimal(str(acute_load)))
+
+    warmup_complete = int(observation_days) >= 28
+    uncoupled_chronic: Decimal | None = None
+    uncoupled_ratio: Decimal | None = None
+    if warmup_complete:
+        prior_total = sum(
+            (
+                Decimal(str(load_val))
+                for d, load_val in daily_loads_by_date.items()
+                if chronic_start <= d < acute_start
+            ),
+            Decimal(0),
+        )
+        uncoupled_chronic = _money(prior_total / Decimal(3))
+        if uncoupled_chronic > _ZERO:
+            uncoupled_ratio = _money(acute_dec / uncoupled_chronic)
+
+    daily_7d: list[float] = [
+        float(daily_loads_by_date.get(acute_start + timedelta(days=d_off), 0.0))
+        for d_off in range(7)
+    ]
+    mean_7d = sum(daily_7d) / 7.0
+    var_7d = sum((val - mean_7d) ** 2 for val in daily_7d) / 7.0
+    foster_mono: Decimal | None = None
+    foster_str: Decimal | None = None
+    if var_7d > 1e-9:
+        sd_7d = math.sqrt(var_7d)
+        foster_mono = _money(Decimal(str(mean_7d / sd_7d)))
+        foster_str = _money(acute_dec * foster_mono)
+
+    return uncoupled_chronic, uncoupled_ratio, foster_mono, foster_str, warmup_complete
 
 
 def calculate_training_load_series(
@@ -184,6 +234,25 @@ def calculate_training_load_series(
                 quality = "LOW" if mixed_units else "SUFFICIENT"
                 ratio = _money(acute_load / chronic_load)
 
+            daily_totals_map: dict[date, Decimal] = {}
+            for item in unit_inputs:
+                daily_totals_map[item.local_training_date] = (
+                    daily_totals_map.get(item.local_training_date, Decimal(0))
+                    + item.session_load
+                )
+            (
+                uncoupled_chronic,
+                uncoupled_ratio,
+                foster_mono,
+                foster_str,
+                warmup_complete,
+            ) = compute_uncoupled_and_foster_metrics(
+                daily_totals_map,
+                point_date=point_date,
+                acute_load=acute_load,
+                observation_days=observation_days,
+            )
+
             output.append(
                 DailyTrainingLoad(
                     date=point_date,
@@ -203,6 +272,11 @@ def calculate_training_load_series(
                         inputs=inputs,
                         rest_dates=confirmed_rest_dates,
                     ),
+                    uncoupled_chronic_load=uncoupled_chronic,
+                    uncoupled_acwr=uncoupled_ratio,
+                    foster_monotony=foster_mono,
+                    foster_strain=foster_str,
+                    acwr_warmup_complete=warmup_complete,
                 )
             )
     return output

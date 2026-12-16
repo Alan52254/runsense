@@ -65,7 +65,7 @@ def test_ollama_guidance_provider_parses_json() -> None:
         assert request.url.path == "/api/generate"
         body = json.loads(request.content.decode("utf-8"))
         assert body["format"] == "json"
-        assert body["model"] == "llama3.1:8b"
+        assert body["model"] == "qwen2.5:7b"
         return httpx.Response(
             200,
             json={

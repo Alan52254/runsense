@@ -142,7 +142,8 @@ class GraphEvidenceRetriever:
             ]
             # Only fall back to general guidance when nothing specific exists;
             # otherwise general passages would dilute a precise answer.
-            nodes = specific if specific else []
+            exact = [node for node in specific if query.body_part in node.body_parts]
+            nodes = exact or specific
 
         if query.phase:
             nodes = [node for node in nodes if node.phase in (None, query.phase)]

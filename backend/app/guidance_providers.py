@@ -118,7 +118,7 @@ class OllamaGuidanceProvider:
         self,
         *,
         base_url: str = "http://localhost:11434",
-        model: str = "llama3.1:8b",
+        model: str = "qwen2.5:7b",
         client: httpx.Client | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")

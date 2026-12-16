@@ -150,7 +150,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
         id: "sync",
         icon: "refresh",
         tone: pendingCount > 0 ? "brand" : "neutral",
-        text: syncing
+        text: !online ? (en?"Activity sync paused":"活動同步暫停") : syncing
           ? t("syncing")
           : pendingCount > 0
             ? t("syncCount", { count: pendingCount })
@@ -158,7 +158,7 @@ export function AppShell({ workspace }: { workspace: Workspace }) {
       },
     ];
     return [...(screenTicker?.items ?? []), ...shell];
-  }, [locale, pendingCount, syncing, screenTicker, t]);
+  }, [locale, online, pendingCount, syncing, screenTicker, t]);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const { openCoach, closeCoach } = useCoachChat();
   const onCoachPage = isCoachChatPath(location.pathname);

@@ -14,6 +14,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ml.conformal import ConformalThresholdResult
 
 
 class AbstentionReason(StrEnum):
@@ -47,6 +51,26 @@ class AbstentionPolicy:
     require_chronic_load: bool = True
     min_confidence: float = 0.55
     model_locked: bool = False
+    conformal_alpha: float | None = None
+    threshold_method: str = "fixed"
+
+    @classmethod
+    def from_conformal(
+        cls,
+        calibration: "ConformalThresholdResult",
+        *,
+        min_observation_days: int = 7,
+        require_chronic_load: bool = True,
+        model_locked: bool = False,
+    ) -> "AbstentionPolicy":
+        return cls(
+            min_observation_days=min_observation_days,
+            require_chronic_load=require_chronic_load,
+            min_confidence=calibration.tau,
+            model_locked=model_locked,
+            conformal_alpha=calibration.alpha,
+            threshold_method="conformal_risk_control",
+        )
 
     def decide(
         self,

@@ -21,6 +21,8 @@ from typing import Any, Iterator, Protocol
 
 import httpx
 
+from app import privacy_mode
+
 logger = logging.getLogger("app.coach_providers")
 
 TIMEOUT_SECONDS = 8.0
@@ -94,7 +96,7 @@ class GroqCoachProvider:
         return self._model
 
     def is_configured(self) -> bool:
-        return self._key is not None
+        return self._key is not None and not privacy_mode.local_only()
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
@@ -218,7 +220,7 @@ class GeminiCoachProvider:
         return self._model
 
     def is_configured(self) -> bool:
-        return self._key is not None
+        return self._key is not None and not privacy_mode.local_only()
 
     def _headers(self) -> dict[str, str]:
         # A key belongs in a header, never a query parameter: query strings
@@ -500,6 +502,9 @@ def configured_coach_provider() -> CoachProvider:
     configured the preferred one is still returned, so callers report
     NOT_CONFIGURED against the provider the operator meant.
     """
+    if privacy_mode.local_only():
+        # never a chain: a fallback hop to the cloud is exactly what local mode forbids
+        return OllamaCoachProvider()
     named = [n.strip() for n in os.environ.get("GUIDANCE_PROVIDER", "").lower().split(",")]
     named = [n for n in named if n in _BY_NAME]
     if len(named) > 1:
@@ -522,7 +527,7 @@ def warm_up_local_model() -> None:
     first question after a restart does not wait ~1 minute for the load.
     Best effort, meant for a background thread at startup: never raises."""
     named = [n.strip() for n in os.environ.get("GUIDANCE_PROVIDER", "").lower().split(",")]
-    if "ollama" not in named:
+    if "ollama" not in named and not privacy_mode.local_only():
         return
     local = OllamaCoachProvider()
     try:

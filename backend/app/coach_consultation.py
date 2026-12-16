@@ -14,6 +14,7 @@ a workout (that is `training_plan_candidates`), and never orders one (that is
 
 from __future__ import annotations
 
+from app import coach_intent
 from dataclasses import dataclass, field
 from datetime import date as date_type
 from typing import Any, Mapping, Protocol, Sequence
@@ -191,6 +192,7 @@ class CoachConsultation:
         evidence = self._evidence_reader.retrieve(
             EvidenceQuery(
                 free_text=latest_message,
+                phase=coach_intent.phase(latest_message),
                 body_part=body_part,
                 severity_band=severity_band,
                 urgency=triage_decision.urgency.value if triage_decision else None,

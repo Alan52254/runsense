@@ -562,7 +562,8 @@ class MLPlanRanker:
             and context.triage_urgency.value == "SELF_CARE_NEXT_STEP"
         )
 
-        from app.weather_pace import speed_loss_pct
+        from app.heat_stress import estimate_wbgt
+        from app.weather_pace import equivalent_speed_loss_pct, speed_loss_pct
         import numpy as np
 
         days_since = (
@@ -575,11 +576,29 @@ class MLPlanRanker:
             if context.session_count_7d is not None
             else 4.0
         )
-        climate_loss = (
-            float(context.climate_speed_loss_pct)
-            if context.climate_speed_loss_pct is not None
-            else float(speed_loss_pct(temp_c, context.sex))
+        base_pace = (
+            float(context.baseline_easy_pace_s_per_km)
+            if context.baseline_easy_pace_s_per_km is not None
+            else 360.0
         )
+        if context.climate_speed_loss_pct is not None:
+            climate_loss = float(context.climate_speed_loss_pct)
+        elif context.humidity_pct is not None:
+            wbgt_est = estimate_wbgt(
+                temp_c,
+                float(context.humidity_pct),
+                wind_speed_m_s=1.4,
+                cloud_cover_pct=25.0,
+                local_hour=11.0,
+            )
+            climate_loss, _ = equivalent_speed_loss_pct(
+                temperature_c=temp_c,
+                sex=context.sex,
+                wbgt_c=wbgt_est.wbgt_c,
+                baseline_easy_pace_s_per_km=base_pace,
+            )
+        else:
+            climate_loss = float(speed_loss_pct(temp_c, context.sex))
         normal_c = (
             float(context.climate_reference_c)
             if context.climate_reference_c is not None
@@ -626,11 +645,7 @@ class MLPlanRanker:
                 "sex_female": 1.0 if context.sex == "female" else 0.0,
                 "humidity_pct": float(context.humidity_pct) if context.humidity_pct is not None else 65.0,
                 "climate_speed_loss_pct": climate_loss,
-                "baseline_easy_pace_s_per_km": (
-                    float(context.baseline_easy_pace_s_per_km)
-                    if context.baseline_easy_pace_s_per_km is not None
-                    else 360.0
-                ),
+                "baseline_easy_pace_s_per_km": base_pace,
                 "recent_avg_hr_bpm": (
                     float(context.recent_avg_hr_bpm)
                     if context.recent_avg_hr_bpm is not None

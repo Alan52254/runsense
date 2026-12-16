@@ -1068,7 +1068,7 @@ details[open] > .ath-disclosure-summary::after { transform: rotate(-135deg); }
 .track-tools input[type=range] { flex:1;min-width:72px;accent-color:var(--accent); }
 .track-tools label,.track-tools input[type=file] { min-width:0;max-width:100%; }
 .track-tools input[type=file] { width:158px; }
-.run-map-3d-canvas { width:100%;height:320px;border-radius:12px;overflow:hidden; }
+.run-map-3d-canvas { width:100%;height:clamp(320px,50vh,510px);border-radius:12px;overflow:hidden; }
 .team-heading .page-desc { max-width: 64ch; line-height: 1.65; font-weight: 400; }
 .team-inbox {
   container-type: inline-size;

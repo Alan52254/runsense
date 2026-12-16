@@ -282,6 +282,7 @@ def plan_week(snap: PlanningSnapshot) -> list[dict[str, Any]]:
             acute_load=snap.acute_load,
             chronic_load=snap.chronic_load,
             temperature_c=best[3] if best else None,
+            humidity_pct=best[5] if best and len(best) > 5 else None,
             weather_state="CACHED" if best else "UNAVAILABLE",
             reported_body_part=injury.body_part if injury else None,
             reported_severity_band=injury.severity_band if injury else None,
@@ -344,13 +345,30 @@ def plan_week(snap: PlanningSnapshot) -> list[dict[str, Any]]:
 
         hard_today = _is_hard(current)
         if current:
-            restricted = injury is not None or (statement is not None and statement.severity_band not in (None, "NONE"))
-            if restricted and hard_today:
+            heat_restricted = evaluation.wbgt_risk_tier in ("VERY_HIGH", "EXTREME_BLACK_FLAG")
+            injury_restricted = injury is not None or (
+                statement is not None and statement.severity_band not in (None, "NONE")
+            )
+            restricted = injury_restricted or heat_restricted
+            if (restricted and hard_today) or not pick["running_allowed"]:
                 action = "adjust"
                 runs = pick["running_allowed"] and pick["duration_minutes"] > 0
-                reasons.insert(0, {"kind": "assigned", "text": f"教練原本排了「{current[0].title}」，有不適回報，"
-                                   + ("建議改輕；由教練決定" if runs else
-                                      "建議改為休息；請教練到課表撤銷這天")})
+                if heat_restricted and not injury_restricted:
+                    wbgt_label = (
+                        f"WBGT {evaluation.wbgt_c:.1f}°C（高熱風險）"
+                        if evaluation.wbgt_c is not None
+                        else "高熱風險"
+                    )
+                    reason_text = (
+                        f"教練原本排了「{current[0].title}」，今日環境達 {wbgt_label}，"
+                        + ("建議改輕；由教練決定" if runs else "建議改為安全休息；可由確認卡取代原課表")
+                    )
+                else:
+                    reason_text = (
+                        f"教練原本排了「{current[0].title}」，有不適回報，"
+                        + ("建議改輕；由教練決定" if runs else "建議改為安全休息；可由確認卡取代原課表")
+                    )
+                reasons.insert(0, {"kind": "assigned", "text": reason_text})
                 prev_hard = False
             else:
                 action = "keep"
@@ -409,7 +427,32 @@ def card_payload(snap: PlanningSnapshot, week: list[dict[str, Any]], athlete: di
     days = []
     for i, day in enumerate(week):
         pick = day["proposed"]
-        if day["action"] not in ("add", "adjust") or not pick["running_allowed"] or not pick["duration_minutes"]:
+        if day["action"] not in ("add", "adjust") or pick is None:
+            continue
+        if not pick["running_allowed"] or not pick["duration_minutes"]:
+            if day["action"] != "adjust" or not day["current"]:
+                continue
+            is_seek_care = pick.get("workout_type") == "REST_AND_SEEK_CARE"
+            rest_title = (
+                "安全休息／醫療評估（取代原定課表）"
+                if is_seek_care
+                else "安全休息與伸展復健（取代原定課表）"
+            )
+            notes = "；".join(r["text"] for r in day["reasons"]) or day["proposed_text"]
+            item = {
+                "type": "core",
+                "kind": "core",
+                "title": rest_title,
+                "notes": notes,
+                "content": notes,
+            }
+            days.append({
+                "key": f"d{i}", "date": day["date"], "date_hint": None,
+                "source": "\n".join(r["text"] for r in day["reasons"]) or rest_title,
+                "items": [item],
+                "suggested": {"date": day["date"], "kind": "core", "title": rest_title, "block": None},
+                "problems": [], "removed": False, "edited": False,
+            })
             continue
         minutes = pick["duration_minutes"]
         km = pick["distance_km"] or 0
@@ -620,7 +663,7 @@ def decide(week: list[dict[str, Any]], plan_days: list[dict[str, Any]], *,
 
 
 def _field(sug: dict[str, Any], key: str) -> Any:
-    return sug.get(key) if key in ("date", "kind") else sug["block"].get(key)
+    return sug.get(key) if key in ("date", "kind") else (sug.get("block") or {}).get(key)
 
 
 def _final(day: dict[str, Any]) -> dict[str, Any]:

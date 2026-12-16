@@ -275,3 +275,151 @@ def acclimatization_multiplier(actual_temperature_c: float, reference_temperatur
     clamped = max(-_ACCLIMATIZATION_SATURATION_C, min(_ACCLIMATIZATION_SATURATION_C, colder_than_reference_by))
     fraction = (clamped / _ACCLIMATIZATION_SATURATION_C) * (_ACCLIMATIZATION_CEILING_PCT / 100)
     return 1 - fraction
+
+
+# ---------------------------------------------------------------------------
+# Ely et al. (2007) WBGT pace-loss model + Racinais et al. (2015) acclimation
+#
+# El Helou (2012) above is race-level and temperature-only (r^2 ~ 0.25) and is
+# retained strictly as the temperature-only *population prior* when humidity /
+# WBGT telemetry is unavailable. Ely MR et al. (2007) "Impact of weather on
+# marathon-running performance," Med. Sci. Sports Exerc. 39(3): 487-493 shows
+# progressive performance degradation above WBGT 10 C stratified by runner
+# performance level (slower recreational runners slow more per degree WBGT).
+#
+# Racinais S et al. (2015) consensus recommendations show ~14 days of repeated
+# heat exposure attenuates physiological strain in hot conditions (modeled here
+# as a bounded <= 20% discount on excess heat slowdown).
+# ---------------------------------------------------------------------------
+_WBGT_OPTIMAL_C = 10.0
+_WBGT_HIGH_REF_C = 28.0
+_FAST_PACE_ANCHOR_S_PER_KM = 240.0  # 4:00/km competitive tier (~0.18% / C WBGT)
+_MID_PACE_DEFAULT_S_PER_KM = 330.0  # 5:30/km trained amateur default (~0.30% / C WBGT)
+_SLOW_PACE_ANCHOR_S_PER_KM = 420.0  # 7:00/km slower recreational tier (~0.50% / C WBGT)
+
+
+def _ely_slope_pct_per_c(
+    baseline_easy_pace_s_per_km: float | None,
+    sex: str | None,
+) -> float:
+    """Interpolate Ely (2007) % speed loss per deg-C WBGT above 10 C by pace tier."""
+    pace = (
+        float(baseline_easy_pace_s_per_km)
+        if baseline_easy_pace_s_per_km is not None and baseline_easy_pace_s_per_km > 0
+        else _MID_PACE_DEFAULT_S_PER_KM
+    )
+    clamped_pace = max(_FAST_PACE_ANCHOR_S_PER_KM, min(_SLOW_PACE_ANCHOR_S_PER_KM, pace))
+    if clamped_pace <= _MID_PACE_DEFAULT_S_PER_KM:
+        t = (clamped_pace - _FAST_PACE_ANCHOR_S_PER_KM) / (
+            _MID_PACE_DEFAULT_S_PER_KM - _FAST_PACE_ANCHOR_S_PER_KM
+        )
+        base_slope = 0.18 + t * (0.30 - 0.18)
+    else:
+        t = (clamped_pace - _MID_PACE_DEFAULT_S_PER_KM) / (
+            _SLOW_PACE_ANCHOR_S_PER_KM - _MID_PACE_DEFAULT_S_PER_KM
+        )
+        base_slope = 0.30 + t * (0.50 - 0.30)
+
+    # Mild El Helou sex prior weighting only when profile specifies sex cleanly
+    if sex == "female":
+        base_slope *= 1.05
+    elif sex == "male":
+        base_slope *= 0.98
+    return base_slope
+
+
+def _heat_exposure_acclimation_factor(heat_exposure_days_14d: int) -> float:
+    days = max(0, min(14, int(heat_exposure_days_14d)))
+    return 1.0 - 0.20 * (days / 14.0)
+
+
+def wbgt_speed_loss_pct(
+    wbgt_c: float,
+    *,
+    baseline_easy_pace_s_per_km: float | None = None,
+    sex: str | None = None,
+    heat_exposure_days_14d: int = 0,
+) -> float:
+    """% running speed lost at outdoor WBGT relative to optimal (~10 C WBGT).
+
+    Uses Ely et al. (2007) performance-tier scaling with a Racinais (2015)
+    14-day heat-exposure attenuation and tangent continuation above 28 C WBGT.
+    """
+    if wbgt_c <= _WBGT_OPTIMAL_C:
+        return 0.0
+
+    slope = _ely_slope_pct_per_c(baseline_easy_pace_s_per_km, sex)
+    if wbgt_c <= _WBGT_HIGH_REF_C:
+        raw_loss = slope * (wbgt_c - _WBGT_OPTIMAL_C)
+    else:
+        at_28 = slope * (_WBGT_HIGH_REF_C - _WBGT_OPTIMAL_C)
+        # Mildly steeper high-heat tangent slope past 28 C without quadratic blowup
+        raw_loss = at_28 + (slope * 1.25) * (wbgt_c - _WBGT_HIGH_REF_C)
+
+    adjusted = raw_loss * _heat_exposure_acclimation_factor(heat_exposure_days_14d)
+    return round(max(0.0, adjusted), 2)
+
+
+def wbgt_speed_loss_pct_relative_to_normal(
+    wbgt_c: float,
+    reference_wbgt_c: float,
+    *,
+    baseline_easy_pace_s_per_km: float | None = None,
+    sex: str | None = None,
+    heat_exposure_days_14d: int = 0,
+) -> float:
+    """Relative pace cost (%) vs. reference evening WBGT; negative indicates a cooler bonus."""
+    current_loss = wbgt_speed_loss_pct(
+        wbgt_c,
+        baseline_easy_pace_s_per_km=baseline_easy_pace_s_per_km,
+        sex=sex,
+        heat_exposure_days_14d=heat_exposure_days_14d,
+    )
+    ref_loss = wbgt_speed_loss_pct(
+        reference_wbgt_c,
+        baseline_easy_pace_s_per_km=baseline_easy_pace_s_per_km,
+        sex=sex,
+        heat_exposure_days_14d=heat_exposure_days_14d,
+    )
+    return round(current_loss - ref_loss, 2)
+
+
+def equivalent_speed_loss_pct(
+    *,
+    wbgt_c: float | None,
+    temperature_c: float,
+    reference_wbgt_c: float | None = None,
+    reference_temperature_c: float | None = None,
+    baseline_easy_pace_s_per_km: float | None = None,
+    sex: str | None = None,
+    heat_exposure_days_14d: int = 0,
+) -> tuple[float, str]:
+    """Primary pace-loss entry point: Ely (2007) WBGT first, El Helou as prior fallback."""
+    if wbgt_c is not None:
+        if reference_wbgt_c is not None:
+            return (
+                wbgt_speed_loss_pct_relative_to_normal(
+                    wbgt_c,
+                    reference_wbgt_c,
+                    baseline_easy_pace_s_per_km=baseline_easy_pace_s_per_km,
+                    sex=sex,
+                    heat_exposure_days_14d=heat_exposure_days_14d,
+                ),
+                "ely_wbgt",
+            )
+        return (
+            wbgt_speed_loss_pct(
+                wbgt_c,
+                baseline_easy_pace_s_per_km=baseline_easy_pace_s_per_km,
+                sex=sex,
+                heat_exposure_days_14d=heat_exposure_days_14d,
+            ),
+            "ely_wbgt",
+        )
+
+    if reference_temperature_c is not None:
+        return (
+            speed_loss_pct_relative_to_normal(temperature_c, reference_temperature_c, sex),
+            "el_helou_prior",
+        )
+    return (speed_loss_pct(temperature_c, sex), "el_helou_prior")

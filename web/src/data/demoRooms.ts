@@ -3,12 +3,13 @@ import type { AssignedWorkout } from "../lib/types.ts";
 import type { ChatMessageWire, ChatCardWire, PlanCardPayload, PlanDayWire, BodyReportPayload } from "./apiClient.ts";
 import { shiftLocalDate } from "../lib/trainingLoad.ts";
 import { randomUUID } from "../lib/secureContext.ts";
+import { demoAnswer, type DemoCoachFacts } from "./coachChatTransport.demo.ts";
 import { DEMO_TEAM_ID } from "./demoData.ts";
 
 type Role = "coach" | "athlete";
 
 // One instance per signed-in demo workspace. Messages never leave the tab.
-export function demoRooms(athlete: {id:string; name:string}, today:string, update:(rows:AssignedWorkout[],remove?:string)=>void) {
+export function demoRooms(athlete: {id:string; name:string}, today:string, update:(rows:AssignedWorkout[],remove?:string)=>void, facts:()=>DemoCoachFacts, report:(p:BodyReportPayload)=>Promise<unknown>) {
   const messages: ChatMessageWire[] = [];
   const cards: ChatCardWire[] = [];
   const read:Record<Role,number> = {coach:0,athlete:0};
@@ -60,6 +61,11 @@ export function demoRooms(athlete: {id:string; name:string}, today:string, updat
         is_coach:coach,last_read_at:messages[read[role]-1]?.created_at??null}},
       async markRead(){read[role]=messages.length},
       async send(_,body){
+        if(!coach && /^@AI/.test(body) && !/身體回報|記錄不適/.test(body)
+            && /負荷|睡|HRV|FIT|步頻|心率|氣溫|天氣|下雨|指引|能跑|可以跑|課表|隊友/i.test(body)){
+          const reply=demoAnswer(body.replace(/^@AI/,""),facts(),false);
+          return {private_answer:reply.text,citations:reply.steps.flatMap(event=>event.kind==="step"&&event.step.step==="REVIEWED_GUIDANCE"?event.step.citations??[]:[])};
+        }
         const source=add(body);
         if(!source.mentions_ai)return;
         const text=body.replace(/^@AI\s*/,"");
@@ -67,8 +73,8 @@ export function demoRooms(athlete: {id:string; name:string}, today:string, updat
         if(danger){add("停止跑步並尋求醫療協助。離線示範不提供診斷。","ai");return}
         let payload:PlanCardPayload|BodyReportPayload;
         if(coach){
-          const min=Number(text.match(/(\d+)\s*(?:分鐘|分|min)/i)?.[1]);
-          if(!min||min>600||/痛|不適|受傷|不舒服|只有|最多/.test(text)){
+          const min=Number(text.normalize("NFKC").match(/(\d+)\s*(?:分鐘|分|min)/i)?.[1]);
+          if(!min||min>600||/週|星期|間歇|組|公里|km|配速|後日/i.test(text)||/痛|不適|受傷|不舒服|只有|最多/.test(text)){
             add("請先確認選手的感受與可用時間。示範可輸入「@助手 明天輕鬆跑 30 分鐘」。","ai");return;
           }
           const date=text.match(/\d{4}-\d\d-\d\d/)?.[0]??shiftLocalDate(today,/後天/.test(text)?2:/明天|明日/.test(text)?1:0);
@@ -114,9 +120,10 @@ export function demoRooms(athlete: {id:string; name:string}, today:string, updat
       async confirmReportCard(id){
         const c=pending(id);
         if(coach)throw Error("僅限選手");
-        const report=c.payload as BodyReportPayload;
-        if(!report.severity_band)throw Error("請選擇程度");
-        c.status="confirmed";add("已確認身體回報 · "+(report.body_part??"未指定部位"),"system");
+        const submitted=c.payload as BodyReportPayload;
+        if(!submitted.severity_band)throw Error("請選擇程度");
+        await report(submitted);
+        c.status="confirmed";
       },
       async dismissCard(id){pending(id).status="dismissed"},
       async retractMessage(id){
