@@ -1832,8 +1832,12 @@ def test_t1_f9_05_react_coach_invokes_multimedia_tool_when_requested(
     else:
         assert mp4_outcome.media_asset["media_format"] == "svg"
         assert mp4_outcome.media_asset["mime_type"] == "image/svg+xml"
-    assert "REST_AND_SEEK_CARE" in mp4_outcome.reply_text
-    assert "不得推薦跑步課表" in mp4_outcome.reply_text
+    # The athlete reads a plain-language stop banner; the lock itself stays in the trace.
+    assert mp4_outcome.reply_text.startswith("【安全分流優先提醒")
+    assert "建議暫停跑步" in mp4_outcome.reply_text
+    plan_step = next(s for s in mp4_outcome.trace if s.action == "evaluate_training_plan")
+    assert "REST_AND_SEEK_CARE" in plan_step.observation
+    assert "不得推薦跑步課表" in plan_step.observation
 
 
 def test_hot_weather_stops_model_before_generation() -> None:

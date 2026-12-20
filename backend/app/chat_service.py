@@ -227,7 +227,8 @@ def classify(text_for_ai: str, sender_role: str | None, deadline: float) -> str:
         try:
             raw = groq_client.chat(model, [{"role": "system", "content": system},
                                            {"role": "user", "content": f"發訊息的人是{who}。\n\n{text_for_ai}"}],
-                                   deadline=deadline, max_tokens=200, temperature=0.0, json_mode=True)
+                                   deadline=deadline, max_tokens=200, temperature=0.0, json_mode=True,
+                                   allow_team_cloud=True)
             intent = json.loads(raw).get("intent")
             if intent in ("schedule", "body_report", "data", "question", "other"):
                 return intent
@@ -423,7 +424,8 @@ def _handle_body_report(
         try:
             data = json.loads(groq_client.chat(model, [{"role": "system", "content": _BODY_PROMPT},
                                                         {"role": "user", "content": own}],
-                                               deadline=deadline, max_tokens=500, temperature=0.0, json_mode=True))
+                                               deadline=deadline, max_tokens=500, temperature=0.0, json_mode=True,
+                                               allow_team_cloud=True))
             break
         except groq_client.GroqUnavailable:
             continue
@@ -501,7 +503,8 @@ def _handle_data(
         dl = deadline if deadline is not None else (time.monotonic() + 15.0)
         for model in _MODELS:
             try:
-                return groq_client.chat(model, messages, deadline=dl, max_tokens=200, temperature=0.2, json_mode=True)
+                return groq_client.chat(model, messages, deadline=dl, max_tokens=200, temperature=0.2, json_mode=True,
+                                        allow_team_cloud=True)
             except groq_client.GroqUnavailable:
                 continue
         raise groq_client.GroqUnavailable("AI 暫時忙碌")
@@ -571,7 +574,8 @@ def _handle_question(
     for model in _MODELS:
         try:
             answer = groq_client.chat(model, [{"role": "system", "content": _QA_PROMPT},
-                                              {"role": "user", "content": user}], deadline=deadline, max_tokens=600)
+                                              {"role": "user", "content": user}], deadline=deadline, max_tokens=600,
+                                      allow_team_cloud=True)
         except groq_client.GroqUnavailable:
             continue
         if facts:

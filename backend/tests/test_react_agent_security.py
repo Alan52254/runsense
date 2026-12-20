@@ -190,7 +190,13 @@ def test_chat_route_propagates_actor_id_to_process_ai_message(monkeypatch) -> No
             return _R()
 
     monkeypatch.setattr(chat_routes, "actor_transaction", lambda _c, _a: _Ctx())
-    monkeypatch.setattr(chat_routes, "_room_for", lambda _tx, _r, _m: SimpleNamespace(kind="direct"))
+    # A coach asking in an athlete's room: the athlete's own personal questions
+    # take the private path and never reach process_ai_message.
+    monkeypatch.setattr(
+        chat_routes,
+        "_room_for",
+        lambda _tx, _r, _m: SimpleNamespace(kind="direct", athlete_id=uuid.uuid4(), my_role="head_coach"),
+    )
     monkeypatch.setattr(chat_routes, "get_engine", lambda: object())
     monkeypatch.setattr(
         cs,

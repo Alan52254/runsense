@@ -12,9 +12,11 @@ import { ApiError, demoLogin } from './api';
 import { useSession } from './SessionContext';
 
 const DEMO_ACCOUNTS = [
-  { label: '🇹🇼 臺北 (Taipei)', email: 'runner.taipei@runsense.demo', password: 'TaipeiDemo!2026' },
+  { label: '🇹🇼 臺北教練 (Coach)', email: 'runner.taipei@runsense.demo', password: 'TaipeiDemo!2026' },
   { label: '🇯🇵 東京 (Tokyo)', email: 'runner.tokyo@runsense.demo', password: 'TokyoDemo!2026' },
   { label: '🇬🇧 倫敦 (London)', email: 'runner.london@runsense.demo', password: 'LondonDemo!2026' },
+  { label: '🔥 臺北濕熱 (Heat)', email: 'runner.heat@runsense.demo', password: 'HeatDemo!2026' },
+  { label: '🩺 臺中紅旗 (Triage)', email: 'runner.triage@runsense.demo', password: 'TriageDemo!2026' },
 ];
 
 export default function LoginScreen() {

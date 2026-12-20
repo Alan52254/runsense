@@ -21,6 +21,7 @@ from typing import Literal
 PrivacyMode = Literal["local", "cloud"]
 
 _ENV = "RUNSENSE_PRIVACY_MODE"
+_TEAM_CHAT_CLOUD_ENV = "RUNSENSE_TEAM_CHAT_CLOUD"
 
 
 def current() -> PrivacyMode:
@@ -32,3 +33,15 @@ def current() -> PrivacyMode:
 
 def local_only() -> bool:
     return current() == "local"
+
+
+def team_chat_cloud_allowed() -> bool:
+    """Whether team/direct chat @AI may call Groq cloud AI.
+
+    Allowed when privacy mode is cloud, or when explicitly opted in via
+    RUNSENSE_TEAM_CHAT_CLOUD while personal Health Coach stays local-only.
+    """
+    if not local_only():
+        return True
+    raw = os.environ.get(_TEAM_CHAT_CLOUD_ENV, "").strip().lower()
+    return raw in ("1", "true", "yes", "on")

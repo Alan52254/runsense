@@ -30,8 +30,8 @@ class GroqUnavailable(RuntimeError):
     pass
 
 
-def api_key() -> str | None:
-    if privacy_mode.local_only():
+def api_key(*, allow_team_cloud: bool = False) -> str | None:
+    if privacy_mode.local_only() and not (allow_team_cloud and privacy_mode.team_chat_cloud_allowed()):
         return None
     key = os.environ.get("GROQ_API_KEY", "")
     return key if key.startswith("gsk_") else None
@@ -55,10 +55,10 @@ def _retry_after_s(resp: httpx.Response) -> float | None:
 
 
 def chat(model: str, messages: list[dict[str, str]], *, deadline: float, max_tokens: int = 2000,
-         temperature: float = 0.3, json_mode: bool = False) -> str:
+         temperature: float = 0.3, json_mode: bool = False, allow_team_cloud: bool = False) -> str:
     """One completion from `model`, waiting out rate limits while
     time.monotonic() < deadline. Raises GroqUnavailable otherwise."""
-    key = api_key()
+    key = api_key(allow_team_cloud=allow_team_cloud)
     if key is None:
         raise GroqUnavailable("未設定 GROQ_API_KEY")
     body: dict[str, Any] = {"model": model, "messages": messages, "temperature": min(temperature, 0.2),

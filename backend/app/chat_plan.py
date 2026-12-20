@@ -214,7 +214,7 @@ def _verbatim(fragment: str, source: str) -> bool:
 
 def parse_plan(messages_text: str, today: date, *, deadline_s: float = 90.0) -> dict[str, Any]:
     """Coach's text -> plan dict (see module docstring). Never raises."""
-    if groq_client.api_key() is None:
+    if groq_client.api_key(allow_team_cloud=True) is None:
         return {"days": [], "unparsed": [], "error": "未設定 GROQ_API_KEY", "error_kind": "unavailable"}
     deadline = time.monotonic() + deadline_s
     last_error = "AI 無法解析課表"
@@ -225,7 +225,8 @@ def parse_plan(messages_text: str, today: date, *, deadline_s: float = 90.0) -> 
         try:
             raw = groq_client.chat(model, [{"role": "system", "content": PLAN_PROMPT},
                                            {"role": "user", "content": messages_text}],
-                                   deadline=deadline, max_tokens=4000, temperature=0.0, json_mode=True)
+                                   deadline=deadline, max_tokens=4000, temperature=0.0, json_mode=True,
+                                   allow_team_cloud=True)
             data = json.loads(raw)
         except groq_client.GroqUnavailable as exc:
             last_error = str(exc)

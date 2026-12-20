@@ -164,3 +164,18 @@ def test_unavailable_notice_is_mode_neutral_and_privacy_flag_is_shadow_sensitive
 
     assert "雲端" not in llm_client.COACH_UNAVAILABLE_MESSAGE
     assert "RUNSENSE_PRIVACY_MODE" in runtime_env._SHADOW_SENSITIVE
+
+
+def test_team_chat_cloud_opt_in_keeps_personal_coach_local(
+    local_mode: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("RUNSENSE_TEAM_CHAT_CLOUD", raising=False)
+    assert not privacy_mode.team_chat_cloud_allowed()
+    assert groq_client.api_key(allow_team_cloud=True) is None
+
+    monkeypatch.setenv("RUNSENSE_TEAM_CHAT_CLOUD", "true")
+    assert privacy_mode.team_chat_cloud_allowed()
+    assert groq_client.api_key(allow_team_cloud=True) == "gsk_test_key_not_real"
+    # Personal Health Coach and workout write-ups must stay strictly local.
+    assert groq_client.api_key() is None
+    assert coach_providers.configured_coach_provider().name == "ollama"

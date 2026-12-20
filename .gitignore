@@ -22,6 +22,21 @@ mobile/
 *.key
 *.mobileprovision
 
+# Personal Garmin exports: real health data, never commit
+dataset/
+*.fit
+*.dump
+
+# Local-only working files: talk scripts, agent notes, audit output
+deliverables/
+.scratch/
+.run/
+.impeccable/
+.playwright-mcp/
+/output/
+/RunSense_*.docx
+AGENTS.md
+
 # Local documentation and specifications
 docs/
 openspec/
