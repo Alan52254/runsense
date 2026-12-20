@@ -48,16 +48,31 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 }
 
 if (-not (Test-Path $python)) {
-    Write-Host "建立 Python 3.11 虛擬環境..." -ForegroundColor Yellow
-    py -3.11 -m venv (Join-Path $backend ".venv")
+    # any installed Python >= 3.11 works; the launcher's newest one is the default
+    py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))"
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage "需要 Python 3.11 或更新版本。" }
+    Write-Host "建立 Python 虛擬環境..." -ForegroundColor Yellow
+    py -3 -m venv (Join-Path $backend ".venv")
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $python)) { Stop-WithMessage "無法建立 Python 虛擬環境。" }
 }
 
 Write-Host "安裝／更新後端依賴..." -ForegroundColor Yellow
 Push-Location $backend
 try {
     & $python -m pip install -e ".[dev]"
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage "後端依賴安裝失敗。" }
     Write-Host "啟動 PostgreSQL..." -ForegroundColor Yellow
-    docker compose up -d
+    # docker writes progress to stderr, which "Stop" would treat as an error
+    $ErrorActionPreference = "Continue"
+    docker compose up -d *> $null
+    $dbReady = $false
+    for ($i = 0; $i -lt 45 -and -not $dbReady; $i++) {
+        docker compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres *> $null
+        $dbReady = $LASTEXITCODE -eq 0
+        if (-not $dbReady) { Start-Sleep 2 }
+    }
+    $ErrorActionPreference = "Stop"
+    if (-not $dbReady) { Stop-WithMessage "資料庫沒有啟動。請確認 Docker Desktop 已開啟。" }
 
     $env:DATABASE_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/runsense"
     $env:COMPETITION_DEMO_ONLY = "true"
@@ -71,9 +86,13 @@ try {
     }
 
     Write-Host "執行資料庫 migration..." -ForegroundColor Yellow
+    $ErrorActionPreference = "Continue"
     & $python -m alembic upgrade head
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage "資料庫 migration 失敗。" }
     Write-Host "建立 Demo 資料..." -ForegroundColor Yellow
     & $python scripts\seed_demo_personas.py
+    if ($LASTEXITCODE -ne 0) { Stop-WithMessage "建立 Demo 資料失敗。" }
+    $ErrorActionPreference = "Stop"
 } finally {
     Pop-Location
 }
